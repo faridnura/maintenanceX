@@ -214,8 +214,10 @@ class CostValidationController extends Controller
             'confirmed.accepted' => 'Konfirmasi pemeriksaan harga & kuantitas wajib dicentang.',
         ]);
 
+        $autoApproved = false;
+
         try {
-            DB::transaction(function () use ($maintenanceRequest, $request, $data) {
+            DB::transaction(function () use ($maintenanceRequest, $request, $data, &$autoApproved) {
                 $inspection = MaintenanceInspection::where('maintenance_request_id', $maintenanceRequest->id)
                     ->lockForUpdate()->first();
 
@@ -261,18 +263,53 @@ class CostValidationController extends Controller
                     'after'         => $inspection->costSnapshot(),
                     'note'          => $data['note'] ?? null,
                 ]);
+
+                // Jalur cepat (Pengaturan Alur): kerusakan Ringan dengan estimasi di bawah batas
+                // disetujui otomatis. Seluruh langkah tetap tercatat di riwayat status.
+                if (\App\Services\ApprovalRoute::levelFor($maintenanceRequest) === \App\Services\ApprovalRoute::FAST) {
+                    $this->workflow->transition(
+                        $maintenanceRequest,
+                        'APPROVED',
+                        $request->user(),
+                        'auto_approved_fast_track',
+                        'Jalur cepat: kerusakan ringan dengan estimasi di bawah batas biaya.',
+                        [],
+                        ['PENDING_SUPERVISOR']
+                    );
+
+                    \App\Models\ApprovalHistory::create([
+                        'maintenance_id' => $maintenanceRequest->id,
+                        'user_id'        => $request->user()->id,
+                        'role'           => 'SYSTEM',
+                        'action'         => 'APPROVE',
+                        'note'           => 'Disetujui otomatis (jalur cepat)',
+                        'created_at'     => now(),
+                    ]);
+
+                    $autoApproved = true;
+                }
             });
         } catch (InvalidWorkflowTransition $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
-        NotificationService::roles(
-            ['SUPERVISOR'],
-            'Menunggu persetujuan Supervisor',
-            "{$maintenanceRequest->report_number}: estimasi biaya telah divalidasi Admin.",
-            'approval',
-            route('maintenance.show', $maintenanceRequest)
-        );
+        if ($autoApproved) {
+            NotificationService::roles(
+                ['SUPERVISOR', 'MANAGER', 'ADMIN'],
+                'Disetujui otomatis (jalur cepat)',
+                "{$maintenanceRequest->report_number}: kerusakan ringan di bawah batas biaya. Work Order dapat dibuat.",
+                'info',
+                route('maintenance.show', $maintenanceRequest)
+            );
+        } else {
+            NotificationService::roles(
+                ['SUPERVISOR'],
+                'Menunggu persetujuan Supervisor',
+                "{$maintenanceRequest->report_number}: estimasi biaya telah divalidasi Admin.",
+                'approval',
+                route('maintenance.show', $maintenanceRequest)
+            );
+        }
 
         NotificationService::user(
             $maintenanceRequest->reporter,
@@ -284,7 +321,9 @@ class CostValidationController extends Controller
 
         return redirect()
             ->route('cost-validation.show', $maintenanceRequest)
-            ->with('success', 'Estimasi biaya divalidasi dan diteruskan ke Supervisor.');
+            ->with('success', $autoApproved
+                ? 'Estimasi biaya divalidasi. Laporan disetujui otomatis (jalur cepat), Work Order dapat dibuat.'
+                : 'Estimasi biaya divalidasi dan diteruskan ke Supervisor.');
     }
 
     private function lockPending(MaintenanceRequest $mr): MaintenanceRequest

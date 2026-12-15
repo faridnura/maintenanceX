@@ -20,11 +20,8 @@
         <p class="text-xs text-slate-500 mt-0.5">
             Kelola daftar peralatan dan perangkat yang digunakan dalam maintenance.
         </p>
-        
     </div>
-    
-    
-   
+
     <div class="flex flex-wrap items-center gap-2 shrink-0">
     <a href="{{ route('equipment.locations') }}" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold rounded-xl transition flex items-center justify-center">Lokasi Peralatan</a>
     <button
@@ -38,36 +35,6 @@
     </div>
 
 </div>
-
- 
-<div class="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-    <label for="exportMode"
-        class="block text-xs font-medium text-slate-600 mb-2">
-        Pilihan Export PDF
-    </label>
-
-    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-        <select id="exportMode"
-            class="flex-1 min-w-0 rounded-xl border border-slate-300 px-4 py-2.5 text-sm
-                   focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
-            <option value="all">Semua Data Peralatan</option>
-            <option value="filtered">Sesuai Filter Pencarian</option>
-        </select>
-
-        <button type="button" id="exportPdfButton"
-            class="shrink-0 rounded-xl bg-red-600 px-5 py-2.5
-                   text-sm font-semibold text-white shadow-sm
-                   hover:bg-red-700 transition">
-            ↓ Export PDF
-        </button>
-    </div>
-
-    <p class="mt-2 text-xs text-slate-400">
-        Semua Data mengunduh seluruh data mesin. Sesuai Filter mengunduh
-        seluruh hasil pencarian, bukan hanya halaman aktif.
-    </p>
-</div>
-
 
 {{-- Pencarian & Filter --}}
 <form method="GET" action="{{ route('equipment.index') }}" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3">
@@ -182,50 +149,22 @@
                         </td>
 
                         {{-- Equipment Name --}}
-                       <td class="py-4 px-5">
-    <div class="equipment-dropdown relative inline-block">
-
-        
-        <button
-            type="button"
-            class="equipment-menu-trigger font-semibold text-blue-700 hover:underline"
-        
-            data-name="{{ $e->name }}"
-            data-code="{{ $e->equipment_code }}"
-            data-location="{{ $e->full_location ?: '-' }}"
-            data-status="{{ $e->status }}"
-            data-group="{{ $e->asset_group ?: '-' }}"
-            data-specification="{{ $e->specification ?: '-' }}"
-            data-year="{{ $e->year_acquired ?: '-' }}"
-            data-condition="{{ $e->condition_rate !== null ? number_format((float) $e->condition_rate * 100, 0) . '%' : '-' }}"
-            data-quantity="{{ $e->quantity ?? '-' }}"
-            data-value="{{ $e->estimated_value !== null ? 'Rp ' . number_format((float) $e->estimated_value, 0, ',', '.') : '-' }}"
-            data-description="{{ $e->description ?: '-' }}"
-        
-            data-division="{{ $e->division ?: '-' }}"
-            data-floor="{{ $e->floor ?: '-' }}"
-            data-category="{{ $e->category ?: '-' }}"
-        
-            data-detail-url="{{ route('equipment.show', $e) }}"
-            data-qr="{{ route('equipment.qr', $e) }}"
-        >
-            {{ $e->name }} ▾
-        </button>
-
-        <div class="equipment-menu absolute left-0 top-full z-50 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-xl">
-            <button type="button"
-                class="detail-option w-full text-left px-4 py-2.5 text-sm hover:bg-blue-50">
-                Detail Equipment
-            </button>
-        
-            <button type="button"
-                class="qr-option w-full text-left px-4 py-2.5 text-sm hover:bg-blue-50">
-                QR Code
-            </button>
-        </div>
-
-    </div>
-    </td>
+                        <td class="py-4 px-5 font-semibold text-slate-800">
+                            {{ $e->name }}
+                            @if($e->asset_group || $e->category || $e->specification)
+                                <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                                    @if($e->asset_group)
+                                        <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-100 text-slate-500 uppercase">{{ $e->asset_group }}</span>
+                                    @endif
+                                    @if($e->category)
+                                        <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded uppercase {{ $e->category === 'UTILITY' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700' }}">{{ $e->category === 'UTILITY' ? 'Utility' : 'Non-Utility' }}</span>
+                                    @endif
+                                    @if($e->specification)
+                                        <span class="text-xs font-normal text-slate-400">{{ $e->specification }}</span>
+                                    @endif
+                                </div>
+                            @endif
+                        </td>
 
                         {{-- Location --}}
                         <td class="py-4 px-5 text-slate-600">
@@ -358,157 +297,6 @@
 </div>
 
 </div>
-
-
-{{-- POPUP DETAIL DAN QR PERALATAN --}}
-<div id="equipmentDetailPopup"
-    class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-
-    <div class="bg-white w-full max-w-5xl rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
-
-        {{-- Header --}}
-        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
-            <div>
-                <h3 class="text-lg font-bold text-slate-900">Informasi Peralatan</h3>
-                <p class="text-xs text-slate-500">Detail aset dan QR Code peralatan</p>
-            </div>
-
-            <button onclick="closeEquipmentPopup()"
-                class="w-9 h-9 rounded-lg hover:bg-slate-200 text-slate-500">
-                ✕
-            </button>
-        </div>
-
-        {{-- Dua Popup / Panel --}}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 p-6">
-
-            {{-- POPUP 1: DETAIL PERALATAN --}}
-            <div class="border border-slate-200 rounded-2xl overflow-hidden">
-
-                <div class="px-5 py-4 bg-blue-50 border-b border-blue-100">
-                    <h4 class="font-bold text-blue-800">Detail Peralatan</h4>
-                    <p class="text-xs text-blue-600">Informasi lengkap aset</p>
-                </div>
-
-                <div class="p-5 space-y-3 text-sm">
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Kode Peralatan</span>
-                        <strong id="popupCode" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Nama</span>
-                        <strong id="popupName" class="text-slate-900 text-right"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Lokasi</span>
-                        <strong id="popupLocation" class="text-slate-900 text-right"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Divisi</span>
-                        <strong id="popupDivision" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Lantai</span>
-                        <strong id="popupFloor" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Kelompok</span>
-                        <strong id="popupGroup" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Kategori</span>
-                        <strong id="popupCategory" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Spesifikasi</span>
-                        <strong id="popupSpecification" class="text-slate-900 text-right"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Tahun</span>
-                        <strong id="popupYear" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Kondisi</span>
-                        <strong id="popupCondition" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Jumlah</span>
-                        <strong id="popupQuantity" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Harga Taksiran</span>
-                        <strong id="popupValue" class="text-slate-900"></strong>
-                    </div>
-
-                    <div class="flex justify-between gap-3">
-                        <span class="text-slate-500">Status</span>
-                        <strong id="popupStatus" class="text-emerald-700"></strong>
-                    </div>
-
-                    <div class="pt-3 border-t border-slate-100">
-                        <p class="text-slate-500 mb-1">Deskripsi</p>
-                        <p id="popupDescription" class="text-slate-800 leading-relaxed"></p>
-                    </div>
-
-                </div>
-            </div>
-
-            {{-- POPUP 2: QR CODE --}}
-            <div class="border border-slate-200 rounded-2xl overflow-hidden">
-
-                <div class="px-5 py-4 bg-indigo-50 border-b border-indigo-100">
-                    <h4 class="font-bold text-indigo-800">QR Code Peralatan</h4>
-                    <p class="text-xs text-indigo-600">Pindai untuk identifikasi peralatan</p>
-                </div>
-
-                <div class="p-5 flex flex-col items-center justify-center min-h-[400px]">
-
-                    <div class="w-full rounded-xl overflow-hidden border border-slate-200 bg-white">
-                        <iframe
-                            id="popupQrFrame"
-                            src=""
-                            class="w-full h-[350px]"
-                            title="QR Code Peralatan">
-                        </iframe>
-                    </div>
-
-                    <p id="popupQrCode" class="mt-3 font-mono font-bold text-slate-800"></p>
-
-                    <a id="popupQrOpen"
-                        href="#"
-                        target="_blank"
-                        class="mt-4 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl">
-                        Buka QR Code
-                    </a>
-
-                </div>
-            </div>
-
-        </div>
-
-        {{-- Footer --}}
-        <div class="px-6 py-4 border-t border-slate-200 flex justify-end">
-            <button onclick="closeEquipmentPopup()"
-                class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-xl">
-                Tutup
-            </button>
-        </div>
-
-    </div>
-</div>
-
 
 {{-- Add Equipment Modal --}}
 
@@ -729,194 +517,5 @@
 
 
 </div>
-
-
-
-<script>
-    // Membuka popup detail peralatan
-    function openEquipmentPopup(button) {
-        if (!button) return;
-
-        const fields = {
-            popupCode: 'code',
-            popupName: 'name',
-            popupLocation: 'location',
-            popupDivision: 'division',
-            popupFloor: 'floor',
-            popupGroup: 'group',
-            popupCategory: 'category',
-            popupSpecification: 'specification',
-            popupYear: 'year',
-            popupCondition: 'condition',
-            popupQuantity: 'quantity',
-            popupValue: 'value',
-            popupDescription: 'description',
-            popupStatus: 'status'
-        };
-
-        Object.entries(fields).forEach(([elementId, attribute]) => {
-            const element = document.getElementById(elementId);
-
-            if (element) {
-                element.textContent = button.dataset[attribute] || '-';
-            }
-        });
-
-        // Tampilkan QR Code
-        const qrUrl = button.dataset.qr;
-
-        document.getElementById('popupQrFrame').src = qrUrl || '';
-        document.getElementById('popupQrOpen').href = qrUrl || '#';
-        document.getElementById('popupQrCode').textContent =
-            button.dataset.code || '';
-
-        // Tampilkan modal
-        const modal = document.getElementById('equipmentDetailPopup');
-
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-
-        document.body.style.overflow = 'hidden';
-    }
-
-    // Menutup popup detail
-    function closeEquipmentPopup() {
-        const modal = document.getElementById('equipmentDetailPopup');
-
-        modal.classList.remove('flex');
-        modal.classList.add('hidden');
-
-        document.getElementById('popupQrFrame').src = '';
-
-        document.body.style.overflow = '';
-    }
-
-    // Event klik dropdown
-    document.addEventListener('click', function (event) {
-
-    // Klik nama peralatan
-    const trigger = event.target.closest('.equipment-menu-trigger');
-
-    if (trigger) {
-        event.preventDefault();
-
-        const dropdown = trigger.closest('.equipment-dropdown');
-        const isOpen = dropdown.classList.contains('menu-open');
-
-        document.querySelectorAll('.equipment-dropdown.menu-open')
-            .forEach(item => item.classList.remove('menu-open'));
-
-        if (!isOpen) {
-            dropdown.classList.add('menu-open');
-        }
-
-        return;
-    }
-
-    // Klik Detail Equipment
-    const detailButton = event.target.closest('.detail-option');
-
-    if (detailButton) {
-        const dropdown = detailButton.closest('.equipment-dropdown');
-        const button = dropdown.querySelector('.equipment-menu-trigger');
-
-        dropdown.classList.remove('menu-open');
-        openEquipmentPopup(button);
-
-        return;
-    }
-
-    // Klik QR Code
-    const qrButton = event.target.closest('.qr-option');
-
-    if (qrButton) {
-        const dropdown = qrButton.closest('.equipment-dropdown');
-        const button = dropdown.querySelector('.equipment-menu-trigger');
-
-        dropdown.classList.remove('menu-open');
-
-        if (button.dataset.qr) {
-            window.open(button.dataset.qr, '_blank');
-        }
-
-        return;
-    }
-
-    // Klik di luar dropdown
-    if (!event.target.closest('.equipment-dropdown')) {
-        document.querySelectorAll('.equipment-dropdown.menu-open')
-            .forEach(item => item.classList.remove('menu-open'));
-    }
-
-    // Klik di luar popup
-    const modal = document.getElementById('equipmentDetailPopup');
-
-    if (event.target === modal) {
-        closeEquipmentPopup();
-    }
-});
-
-
-document.getElementById('exportPdfButton')?.addEventListener('click', function () {
-    const mode = document.getElementById('exportMode').value;
-
-    const url = new URL(
-        @json(route('equipment.export.pdf')),
-        window.location.origin
-    );
-
-    if (mode === 'filtered') {
-        const params = new URLSearchParams(window.location.search);
-        params.forEach((value, key) => {
-            url.searchParams.set(key, value);
-        });
-    }
-
-    window.location.href = url.toString();
-});
-
-</script>
-
-<style>
-    .equipment-dropdown {
-        position: relative;
-        display: inline-block;
-    }
-
-    /* Dropdown disembunyikan secara default */
-    .equipment-menu {
-        display: none;
-        position: absolute;
-        top: calc(100% + 6px);
-        left: 0;
-        min-width: 180px;
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
-        z-index: 100;
-    }
-
-    /* Dropdown hanya muncul ketika diklik */
-    .equipment-dropdown.menu-open .equipment-menu {
-        display: block;
-    }
-
-    .equipment-menu button {
-        display: block;
-        width: 100%;
-        padding: 10px 14px;
-        text-align: left;
-        cursor: pointer;
-        color: #475569;
-        background: #ffffff;
-    }
-
-    .equipment-menu button:hover {
-        background: #eff6ff;
-        color: #1d4ed8;
-    }
-</style>
-
 
 @endsection

@@ -10,7 +10,6 @@ use App\Services\PreventiveMaintenanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Carbon\Carbon;
 
 /**
  * Jadwal Preventive Maintenance.
@@ -26,39 +25,17 @@ class PreventiveMaintenanceController extends Controller
     {
     }
 
-   
-public function index(Request $request)
+    public function index(Request $request)
     {
         Gate::authorize('viewAny', PreventiveMaintenance::class);
-    
-        // Bulan yang sedang ditampilkan pada kalender.
-        $calendarMonth = $request->input('calendar_month');
-    
-        try {
-            $month = $calendarMonth
-                && preg_match('/^\d{4}-\d{2}$/', $calendarMonth)
-                    ? Carbon::createFromFormat('!Y-m', $calendarMonth)
-                    : now()->startOfMonth();
-        } catch (\Throwable $e) {
-            $month = now()->startOfMonth();
-        }
-    
-        $month = $month->startOfMonth();
-    
-        // Kalender menggunakan grid Senin-Minggu, termasuk tanggal bulan sebelumnya/berikutnya.
-        $calendarStart = $month->copy()->startOfWeek(Carbon::MONDAY);
-        $calendarEnd = $calendarStart->copy()->addDays(41)->endOfDay();
-    
-        // Query tabel tetap menggunakan filter dan pagination seperti sebelumnya.
-        $query = PreventiveMaintenance::with([
-            'equipment',
-            'technician',
-            'sessionTechnician',
-        ])->orderBy('next_maintenance_date')->orderBy('id');
-    
+
+        $query = PreventiveMaintenance::with(['equipment', 'technician', 'sessionTechnician'])
+            ->orderBy('next_maintenance_date')
+            ->orderBy('id');
+
         if ($request->filled('search')) {
             $search = trim($request->input('search'));
-    
+
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
                     ->orWhere('notes', 'like', "%{$search}%")
@@ -66,19 +43,14 @@ public function index(Request $request)
                         $e->where('name', 'like', "%{$search}%")
                             ->orWhere('equipment_code', 'like', "%{$search}%");
                     })
-                    ->orWhereHas('technician', fn ($t) =>
-                        $t->where('username', 'like', "%{$search}%")
-                    );
+                    ->orWhereHas('technician', fn ($t) => $t->where('username', 'like', "%{$search}%"));
             });
         }
-    
-        if (
-            $request->filled('frequency')
-            && array_key_exists($request->input('frequency'), PreventiveMaintenance::FREQUENCIES)
-        ) {
+
+        if ($request->filled('frequency') && array_key_exists($request->input('frequency'), PreventiveMaintenance::FREQUENCIES)) {
             $query->where('frequency', $request->input('frequency'));
         }
-    
+
         match ($request->input('state')) {
             'overdue'     => $query->overdue(),
             'due_soon'    => $query->dueSoon(),
@@ -86,101 +58,21 @@ public function index(Request $request)
             'in_progress' => $query->where('status', 'in_progress'),
             default       => null,
         };
-    
+
         $preventives = $query->paginate(10)->withQueryString();
-    
+
         $counts = [
             'total'       => PreventiveMaintenance::count(),
             'overdue'     => PreventiveMaintenance::overdue()->count(),
             'due_soon'    => PreventiveMaintenance::dueSoon()->count(),
             'in_progress' => PreventiveMaintenance::where('status', 'in_progress')->count(),
         ];
-    
-        $equipments = Equipment::where('status', '<>', 'INACTIVE')
-            ->orderBy('name')
-            ->get();
-    
-        $engineers = $this->technicians();
-    
-        /*
-         * Data kalender diambil terpisah dari pagination tabel.
-         * Dengan demikian, jadwal di halaman tabel berikutnya tetap muncul.
-         */
-        $calendarSchedules = PreventiveMaintenance::with([
-            'equipment',
-            'technician',
-            'sessionTechnician',
-        ])->whereNotNull('next_maintenance_date')->get();
-    
-        $calendarEvents = [];
-    
-        foreach ($calendarSchedules as $schedule) {
-            $occurrence = Carbon::parse($schedule->next_maintenance_date)->startOfDay();
-    
-            // Batasi iterasi agar jadwal lama tidak membuat proses terlalu berat.
-            $iteration = 0;
-    
-            while ($occurrence->lte($calendarEnd) && $iteration < 1000) {
-                $iteration++;
-    
-                if ($occurrence->gte($calendarStart)) {
-                    $eventStatus = $schedule->status === 'in_progress'
-                        ? 'in_progress'
-                        : ($occurrence->lt(today())
-                            ? 'overdue'
-                            : ($occurrence->lte(today()->addDays(PreventiveMaintenance::DUE_SOON_DAYS))
-                                ? 'due_soon'
-                                : 'scheduled'));
-    
-                    $calendarEvents[] = [
-                        'id'        => $schedule->id,
-                        'date'      => $occurrence->format('Y-m-d'),
-                        'title'     => $schedule->title,
-                        'equipment' => $schedule->equipment->name ?? '-',
-                        'code'      => $schedule->equipment->equipment_code ?? '',
-                        'frequency' => $schedule->interval_label,
-                        'status'    => $eventStatus,
-                        'status_label' => match ($eventStatus) {
-                            'overdue'     => 'Terlambat',
-                            'due_soon'    => 'Segera jatuh tempo',
-                            'in_progress' => 'Sedang dikerjakan',
-                            default       => 'Terjadwal',
-                        },
-                        'url' => route('maintenance.preventive.show', $schedule),
-                    ];
-                }
-    
-                /*
-                 * Interval HOURS disimpan dalam kolom tanggal.
-                 * Karena itu pengulangan beberapa jam dalam satu hari tidak
-                 * dapat divisualisasikan sebagai tanggal berbeda pada kalender.
-                 * Tampilkan tanggal jadwal berikutnya saja.
-                 */
-                if ($schedule->interval_unit === 'HOURS' && $schedule->interval_value) {
-                    break;
-                }
-    
-                $nextOccurrence = $schedule->calculateNextDate($occurrence);
-    
-                // Pengaman jika perhitungan tanggal tidak menghasilkan tanggal baru.
-                if ($nextOccurrence->lte($occurrence)) {
-                    break;
-                }
-    
-                $occurrence = $nextOccurrence->startOfDay();
-            }
-        }
-    
-        return view('maintenance.preventive', compact(
-            'preventives',
-            'counts',
-            'equipments',
-            'engineers',
-            'calendarEvents',
-            'month'
-        ));
-    }
 
+        $equipments = Equipment::where('status', '<>', 'INACTIVE')->orderBy('name')->get();
+        $engineers  = $this->technicians();
+
+        return view('maintenance.preventive', compact('preventives', 'counts', 'equipments', 'engineers'));
+    }
 
     public function store(Request $request): RedirectResponse
     {

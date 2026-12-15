@@ -15,6 +15,7 @@ class Sparepart extends Model
         'code',
         'name',
         'category',
+        'criticality',
         'stock',
         'min_stock',
         'unit',

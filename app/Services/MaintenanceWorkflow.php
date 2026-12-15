@@ -34,7 +34,7 @@ class MaintenanceWorkflow
         'INSPECTION_IN_PROGRESS'         => ['PENDING_COST_VALIDATION'],
         'PENDING_COST_VALIDATION'        => ['COST_REVISION_REQUIRED', 'PENDING_SUPERVISOR'],
         'COST_REVISION_REQUIRED'         => ['PENDING_COST_VALIDATION'],
-        'PENDING_SUPERVISOR'             => ['PENDING_MANAGER', 'REJECTED'],
+        'PENDING_SUPERVISOR'             => ['PENDING_MANAGER', 'APPROVED', 'REJECTED'],
         'PENDING_MANAGER'                => ['APPROVED', 'REJECTED'],
         'APPROVED'                       => ['IN_PROGRESS'],
         // IN_PROGRESS -> APPROVED hanya terjadi saat Work Order yang sempat berjalan dibatalkan,
