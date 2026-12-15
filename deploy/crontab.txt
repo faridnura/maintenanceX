@@ -1,0 +1,2 @@
+# sudo crontab -u www-data -e   (scheduler: pengingat Preventive Maintenance jam 07:00)
+* * * * * cd /var/www/maintenance-x && php artisan schedule:run >> /dev/null 2>&1

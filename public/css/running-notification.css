@@ -1,0 +1,163 @@
+/* =====================================================================
+   RUNNING NOTIFICATION (ticker) — tepat di bawah header
+   Animasi murni CSS (transform, GPU-friendly), tanpa library tambahan.
+   Variabel yang diatur JS: --ksp-ticker-duration, --ksp-ticker-min
+   ===================================================================== */
+
+.ksp-ticker {
+    display: flex;
+    align-items: stretch;
+    height: 40px;
+    overflow: hidden;
+    position: relative;
+    z-index: 1;               /* di bawah dropdown notifikasi (z-50/9999) */
+    background: #EFF4FF;
+    border-bottom: 1px solid #DCE6F8;
+    color: #1E293B;
+    font-size: 13.5px;
+    line-height: 1;
+}
+
+.ksp-ticker__label {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    position: relative;
+    z-index: 2;
+    background: #2563EB;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    box-shadow: 2px 0 8px rgba(37, 99, 235, .25);
+}
+
+.ksp-ticker__label svg {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+}
+
+.ksp-ticker__viewport {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    /* tepi memudar agar teks tidak terpotong kasar */
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+
+.ksp-ticker__track {
+    display: flex;
+    align-items: center;
+    width: max-content;
+    height: 100%;
+    animation: ksp-ticker-scroll var(--ksp-ticker-duration, 30s) linear infinite;
+    will-change: transform;
+}
+
+/* Dua salinan identik; geser tepat 50% = satu salinan, lalu ulang tanpa lompatan */
+.ksp-ticker__copy {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-width: var(--ksp-ticker-min, 600px);
+}
+
+.ksp-ticker__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 0 28px;
+    white-space: nowrap;
+    color: inherit;
+    text-decoration: none;
+}
+
+.ksp-ticker__item::after {
+    content: "\2022";
+    margin-left: 20px;
+    color: #94A3B8;
+}
+
+.ksp-ticker__item--empty::after { content: none; }
+
+.ksp-ticker__item strong { font-weight: 700; color: #0F2438; }
+.ksp-ticker__item span:not(.ksp-ticker__dot) { color: #475569; }
+
+a.ksp-ticker__item:hover strong,
+a.ksp-ticker__item:focus-visible strong { text-decoration: underline; }
+
+.ksp-ticker__dot {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: #2563EB;
+}
+.ksp-ticker__dot--danger  { background: #DC2626; }
+.ksp-ticker__dot--warning { background: #D97706; }
+.ksp-ticker__dot--success { background: #16A34A; }
+
+/* Berhenti sementara saat hover / fokus keyboard / sentuh */
+.ksp-ticker:hover .ksp-ticker__track,
+.ksp-ticker:focus-within .ksp-ticker__track,
+.ksp-ticker__track:active {
+    animation-play-state: paused;
+}
+
+/* Tidak ada notifikasi: pesan diam, tidak bergerak */
+.ksp-ticker--empty .ksp-ticker__track { animation: none; }
+.ksp-ticker--empty .ksp-ticker__copy[aria-hidden="true"] { display: none; }
+
+@keyframes ksp-ticker-scroll {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(-50%, 0, 0); }
+}
+
+/* Smartphone */
+@media (max-width: 640px) {
+    .ksp-ticker { height: 36px; font-size: 12.5px; }
+    .ksp-ticker__label { padding: 0 12px; }
+    .ksp-ticker__label-text { display: none; }
+    .ksp-ticker__item { padding-left: 20px; }
+}
+
+/* Hormati pengaturan "kurangi gerakan": tanpa animasi, bisa digulir manual */
+@media (prefers-reduced-motion: reduce) {
+    .ksp-ticker__track { animation: none; }
+    .ksp-ticker__viewport { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+    .ksp-ticker__copy[aria-hidden="true"] { display: none; }
+}
+
+/* Tombol suara notifikasi (di ujung kanan bar) */
+.ksp-ticker__sound {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    border: 0;
+    border-left: 1px solid #DCE6F8;
+    background: transparent;
+    color: #2563EB;
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+    transition: background-color .15s ease, color .15s ease;
+}
+.ksp-ticker__sound:hover,
+.ksp-ticker__sound:focus-visible { background: #DCE6F8; outline: none; }
+.ksp-ticker__sound svg { width: 18px; height: 18px; }
+.ksp-ticker__sound .ksp-sound-off { display: none; }
+.ksp-ticker__sound.is-muted { color: #94A3B8; }
+.ksp-ticker__sound.is-muted .ksp-sound-on  { display: none; }
+.ksp-ticker__sound.is-muted .ksp-sound-off { display: block; }
+
+@media (max-width: 640px) {
+    .ksp-ticker__sound { width: 36px; }
+}

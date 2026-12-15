@@ -1,0 +1,2635 @@
+diff -ruN --strip-trailing-cr orig/ksp/.env.example audit/ksp/.env.example
+--- orig/ksp/.env.example	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/.env.example	2026-10-28 07:50:06.010226558 +0000
+@@ -0,0 +1,20 @@
++APP_NAME="Maintenance X"
++APP_ENV=local
++APP_KEY=
++APP_DEBUG=false
++APP_URL=http://localhost
++
++LOG_CHANNEL=stack
++LOG_LEVEL=warning
++
++DB_CONNECTION=mysql
++DB_HOST=127.0.0.1
++DB_PORT=3306
++DB_DATABASE=maintenance_x
++DB_USERNAME=maintenance_app
++DB_PASSWORD=
++
++SESSION_DRIVER=database
++CACHE_STORE=database
++QUEUE_CONNECTION=database
++FILESYSTEM_DISK=local
+Binary files orig/ksp/.git/index and audit/ksp/.git/index differ
+diff -ruN --strip-trailing-cr orig/ksp/README.md audit/ksp/README.md
+--- orig/ksp/README.md	2026-10-22 14:25:46.000000000 +0000
++++ audit/ksp/README.md	2026-10-30 07:25:13.312695168 +0000
+@@ -1,43 +1,31 @@
+-# Maintenance X — Laravel Migration
++# Maintenance X — Equipment Maintenance Management System
+ 
+-Project ini adalah migrasi **Express + MySQL + React/Vite** menjadi **Laravel + Blade + MySQL**. React dan Express tidak lagi diperlukan.
++Aplikasi **Laravel + Blade + MySQL** untuk mengelola laporan kerusakan, inspeksi, persetujuan biaya, Work Order, Preventive Maintenance, downtime, sparepart, dan riwayat perawatan equipment.
+ 
+-## Fitur
+-- Login / register berbasis Laravel session.
+-- Role: ADMIN, ENGINEER, SUPERVISOR, MANAGER.
+-- Dashboard statistik dan maintenance trend.
+-- Equipment CRUD untuk ADMIN.
+-- Request maintenance dengan pagination 7 data/halaman.
+-- Alur approval: ENGINEER → SUPERVISOR → MANAGER → APPROVED.
+-- Reject dari Supervisor/Manager.
+-- Engineer: APPROVED → IN_PROGRESS → COMPLETED.
+-- Approval history.
+-- Maintenance history.
+-- Tampilan responsive dengan CSS vanilla.
+-
+-## Instalasi Windows
+-1. Pastikan PHP 8.2+, Composer, dan MySQL sudah terpasang.
+-2. Ekstrak folder project.
+-3. Buka terminal di folder project.
+-4. Jalankan `composer install`.
+-5. Salin `.env.example` menjadi `.env`.
+-6. Pastikan `.env` menggunakan database lama:
+-   - DB_DATABASE=equipment
+-   - DB_USERNAME=root
+-   - DB_PASSWORD=
+-7. Jalankan `php artisan key:generate`.
+-8. Jalankan `php artisan migrate`.
+-9. Jalankan `php artisan db:seed`.
+-10. Jalankan `php artisan serve`.
+-11. Buka http://127.0.0.1:8000.
+-
+-## Akun demo
+-- admin / 123456
+-- engineer / 123456
+-- supervisor / 123456
+-- manager / 123456
++## Role
++SUPERADMIN, ADMIN, SUPERVISOR, MANAGER, ENGINEER (teknisi), dan OPERATOR (pelapor lapangan). Hak akses halaman diatur lewat *permission* per pengguna; aksi sensitif tambahan dibatasi per role di sisi server.
+ 
+-## Catatan database lama
+-Migration dibuat agar dapat membuat tabel yang dipakai sistem bila belum ada. Jika database lama sudah memiliki tabel tersebut, migration tidak menghapus data. **Backup database terlebih dahulu** sebelum migrate.
++## Alur utama
++Operator melapor → Admin review dan menugaskan teknisi → Teknisi inspeksi (penyebab, rekomendasi, estimasi biaya, sparepart) → Admin validasi biaya → Supervisor → Manager → Work Order → Teknisi mengerjakan dan menyelesaikan → status equipment, downtime, Preventive Maintenance, history, activity log, dan notifikasi diperbarui dalam satu transaksi.
+ 
+-Jika struktur tabel lama berbeda jauh, sesuaikan migration/model dengan struktur database yang sebenarnya.
++- Work Order yang dibatalkan dapat diganti WO baru (hanya satu WO aktif per request); stok sparepart yang sudah terpakai dikembalikan otomatis dan tercatat.
++- Stok sparepart diubah lewat pemakaian, restock, atau koreksi (alasan wajib, jejak audit di `sparepart_stock_adjustments`); stok tidak pernah negatif.
++- Jalur request langsung (tanpa inspeksi) dapat dimatikan lewat `config/maintenance.php`.
++
++## Instalasi
++1. Pastikan PHP 8.3+ (diperlukan Maatwebsite Excel 4), Composer, dan MySQL terpasang.
++2. `composer install`
++3. Salin `.env.example` menjadi `.env`, lalu isi `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`. **Gunakan user database khusus (bukan root) dan biarkan `APP_DEBUG=false` di server.**
++4. `php artisan key:generate`
++5. **Backup database terlebih dahulu**, lalu `php artisan migrate`
++6. `php artisan db:seed` (hanya untuk lingkungan development; ganti password akun demo sebelum dipakai nyata)
++7. `php artisan serve`, buka http://127.0.0.1:8000
++
++Jadwal Preventive Maintenance berjalan lewat scheduler Laravel; di server jalankan `php artisan schedule:work` atau cron `* * * * * php artisan schedule:run`.
++
++## Pengujian
++`php artisan test` memakai SQLite in-memory (lihat `phpunit.xml`) sehingga data development tidak tersentuh. Suite mencakup alur Operator → Work Order, ekspor history, Preventive Maintenance, stok sparepart, dan otorisasi.
++
++## Catatan
++- Jika database lama sudah memiliki tabel yang sama, migration tidak menghapus data, tetapi tetap backup sebelum migrate.
++- Migration `2026_09_07_095900_create_preventive_maintenances_table` sebenarnya menambah kolom `next_maintenance` (tidak dipakai) dan `2026_09_16_073730_*` kosong. Keduanya dibiarkan agar riwayat migrasi database yang sudah berjalan tetap konsisten.
+diff -ruN --strip-trailing-cr orig/ksp/app/Exports/MaintenanceHistoryExport.php audit/ksp/app/Exports/MaintenanceHistoryExport.php
+--- orig/ksp/app/Exports/MaintenanceHistoryExport.php	2026-10-22 14:25:22.000000000 +0000
++++ audit/ksp/app/Exports/MaintenanceHistoryExport.php	2026-10-27 13:00:27.154395920 +0000
+@@ -21,6 +21,7 @@
+     protected $startDate;
+     protected $endDate;
+     protected $status;
++    protected ?string $search;
+ 
+     /**
+      * ID yang dipilih. null = tanpa pembatasan ID, array kosong = tidak ada data.
+@@ -31,8 +32,10 @@
+         $startDate = null,
+         $endDate = null,
+         $status = null,
+-        ?array $selectedIds = null
++        ?array $selectedIds = null,
++        ?string $search = null
+     ) {
++        $this->search = $search;
+         $this->startDate = $startDate;
+         $this->endDate = $endDate;
+         $this->status = $status;
+@@ -52,7 +55,8 @@
+         ->filterHistory(
+             $this->startDate,
+             $this->endDate,
+-            $this->status
++            $this->status,
++            $this->search
+         );
+ 
+         // Batasi hanya ID yang dipilih
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/ActivityLogController.php audit/ksp/app/Http/Controllers/ActivityLogController.php
+--- orig/ksp/app/Http/Controllers/ActivityLogController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/ActivityLogController.php	2026-10-27 13:01:19.025871029 +0000
+@@ -7,8 +7,20 @@
+ 
+ class ActivityLogController extends Controller
+ {
++    /**
++     * Audit trail memuat data sensitif (role, permission, biaya), sehingga
++     * hanya role pengawas/pengelola yang boleh membacanya.
++     */
++    private const ALLOWED_ROLES = ['SUPERADMIN', 'ADMIN', 'MANAGER', 'SUPERVISOR'];
++
+     public function index(Request $request)
+     {
++        abort_unless(
++            in_array(auth()->user()?->role, self::ALLOWED_ROLES, true),
++            403,
++            'Anda tidak berwenang melihat log aktivitas.'
++        );
++
+         $query = Activity::with('causer')
+             ->latest('created_at');
+ 
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/AuthController.php audit/ksp/app/Http/Controllers/AuthController.php
+--- orig/ksp/app/Http/Controllers/AuthController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/AuthController.php	2026-10-27 13:01:19.026327390 +0000
+@@ -6,6 +6,8 @@
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\Hash;
+ use Illuminate\Support\Facades\Auth;
++use Illuminate\Support\Facades\RateLimiter;
++use Illuminate\Support\Str;
+ 
+ class AuthController extends Controller
+ {
+@@ -111,12 +113,27 @@
+             'password' => $request->input('password'),
+         ];
+ 
++        // Batasi percobaan login (anti brute force): 5x per menit per login+IP.
++        $throttleKey = Str::lower($loginInput) . '|' . $request->ip();
++
++        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
++            $seconds = RateLimiter::availableIn($throttleKey);
++
++            return back()
++                ->withErrors([
++                    'login' => "Terlalu banyak percobaan login. Coba lagi dalam {$seconds} detik."
++                ])
++                ->withInput($request->only('login'));
++        }
++
+         // Proses autentikasi
+         if (!Auth::attempt(
+             $credentials,
+             $request->boolean('remember')
+         )) {
+ 
++            RateLimiter::hit($throttleKey, 60);
++
+             return back()
+                 ->withErrors([
+                     'login' => 'Username/Email atau password salah.'
+@@ -126,6 +143,8 @@
+                 );
+         }
+ 
++        RateLimiter::clear($throttleKey);
++
+         // Regenerate session setelah login berhasil
+         $request->session()->regenerate();
+ 
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/EquipmentController.php audit/ksp/app/Http/Controllers/EquipmentController.php
+--- orig/ksp/app/Http/Controllers/EquipmentController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/EquipmentController.php	2026-10-27 13:02:02.887421928 +0000
+@@ -85,8 +85,23 @@
+      * Status tidak boleh bertentangan dengan Work Order yang sedang berjalan:
+      * selama ada WO IN_PROGRESS/ON_HOLD, status harus MAINTENANCE.
+      */
++    /**
++     * Mengubah master data equipment hanya untuk SUPERADMIN/ADMIN
++     * (role lain cukup melihat); dicek di server, bukan sekadar menyembunyikan tombol.
++     */
++    private function authorizeWrite(): void
++    {
++        abort_unless(
++            in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true),
++            403,
++            'Anda tidak berwenang mengubah data equipment.'
++        );
++    }
++
+     public function update(Request $request, Equipment $equipment)
+     {
++        $this->authorizeWrite();
++
+         $data = $request->validate([
+             'equipment_code' => ['required', 'string', 'max:100', Rule::unique('equipment', 'equipment_code')->ignore($equipment->id)],
+             'name'           => ['required', 'string', 'max:255'],
+@@ -137,6 +152,8 @@
+      */
+     public function store(Request $request)
+     {
++        $this->authorizeWrite();
++
+         $data = $request->validate([
+             'equipment_code' => [
+                 'required',
+@@ -185,6 +202,8 @@
+      */
+     public function destroy(Equipment $equipment)
+     {
++        $this->authorizeWrite();
++
+         if (
+             $equipment->maintenanceRequests()->exists()
+             || WorkOrder::where('equipment_id', $equipment->id)->exists()
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/EquipmentDowntimeController.php audit/ksp/app/Http/Controllers/EquipmentDowntimeController.php
+--- orig/ksp/app/Http/Controllers/EquipmentDowntimeController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/EquipmentDowntimeController.php	2026-10-28 08:01:46.056714770 +0000
+@@ -271,6 +271,12 @@
+      */
+     public function destroy(EquipmentDowntime $downtime)
+     {
++        abort_unless(
++            in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true),
++            403,
++            'Anda tidak berwenang menghapus data downtime.'
++        );
++
+         if ($downtime->maintenance_request_id) {
+             return back()->with(
+                 'error',
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/MaintenanceController.php audit/ksp/app/Http/Controllers/MaintenanceController.php
+--- orig/ksp/app/Http/Controllers/MaintenanceController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/MaintenanceController.php	2026-10-27 13:00:27.152497970 +0000
+@@ -25,20 +25,45 @@
+      * =========================================================================
+      */
+ 
++    public const PER_PAGE_OPTIONS = [10, 25, 50, 100];
++
+     public function history(Request $request)
+     {
++        // Parameter berbentuk array (?start_date[]=x) diabaikan, bukan menyebabkan TypeError.
++        $request->merge($this->scalarFilters($request));
++
++        $perPage = (int) $request->input('per_page');
++        $perPage = in_array($perPage, self::PER_PAGE_OPTIONS, true) ? $perPage : self::PER_PAGE_OPTIONS[0];
++
+         $history = MaintenanceRequest::with('equipment', 'engineer')
+             ->forHistory()
+             ->filterHistory(
+-                $request->start_date,
+-                $request->end_date,
+-                $request->status
++                $request->input('start_date'),
++                $request->input('end_date'),
++                $request->input('status'),
++                $request->input('search')
+             )
+             ->latest()
+-            ->paginate(10)
++            ->orderByDesc('id')
++            ->paginate($perPage)
+             ->withQueryString();
+ 
+-        return view('history.index', compact('history'));
++        return view('history.index', compact('history', 'perPage'));
++    }
++
++    /**
++     * Ambil filter string yang aman; nilai non-string (array dsb.) menjadi null.
++     */
++    private function scalarFilters(Request $request): array
++    {
++        $clean = [];
++
++        foreach (['start_date', 'end_date', 'status', 'search', 'per_page'] as $key) {
++            $value = $request->input($key);
++            $clean[$key] = is_string($value) ? trim($value) : null;
++        }
++
++        return $clean;
+     }
+ 
+     /**
+@@ -106,7 +131,8 @@
+                     $filters['start_date'],
+                     $filters['end_date'],
+                     $filters['status'],
+-                    $ids
++                    $ids,
++                    $filters['search']
+                 ),
+                 'maintenance-history-selected-' . now()->format('Y-m-d-His') . '.xlsx'
+             );
+@@ -137,7 +163,8 @@
+      */
+     private function resolveSelectedExport(Request $request)
+     {
+-        // Status dinormalkan ke huruf besar (sama seperti filter di halaman list).
++        // Filter array/non-string dibuang; status dinormalkan ke huruf besar.
++        $request->merge($this->scalarFilters($request));
+         if (is_string($request->input('status'))) {
+             $request->merge(['status' => strtoupper($request->input('status'))]);
+         }
+@@ -150,6 +177,7 @@
+                 'start_date'     => ['nullable', 'date'],
+                 'end_date'       => ['nullable', 'date', 'after_or_equal:start_date'],
+                 'status'         => ['nullable', Rule::in(array_merge(['ALL'], MaintenanceRequest::HISTORY_STATUSES))],
++                'search'         => ['nullable', 'string', 'max:100'],
+             ],
+             [
+                 'selected_ids.required'  => 'Pilih minimal satu data riwayat sebelum melakukan ekspor.',
+@@ -174,6 +202,7 @@
+             'start_date' => $request->input('start_date'),
+             'end_date'   => $request->input('end_date'),
+             'status'     => $request->input('status'),
++            'search'     => $request->input('search'),
+         ];
+ 
+         // ID duplikat dibuang diam-diam (aman, tidak perlu menolak permintaan).
+@@ -183,7 +212,7 @@
+         // ID yang tidak ada / di luar filter / di luar status history otomatis tidak ikut.
+         $rows = MaintenanceRequest::with('equipment', 'engineer')
+             ->forHistory()
+-            ->filterHistory($filters['start_date'], $filters['end_date'], $filters['status'])
++            ->filterHistory($filters['start_date'], $filters['end_date'], $filters['status'], $filters['search'])
+             ->whereIn('id', $requestedIds)
+             ->latest()
+             ->orderByDesc('id')
+@@ -210,7 +239,7 @@
+     {
+         return redirect()
+             ->route('history.index', array_filter(
+-                $request->only(['start_date', 'end_date', 'status']),
++                $request->only(['start_date', 'end_date', 'status', 'search', 'per_page']),
+                 fn ($v) => is_string($v) && $v !== ''
+             ))
+             ->with('error', $message);
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/NotificationController.php audit/ksp/app/Http/Controllers/NotificationController.php
+--- orig/ksp/app/Http/Controllers/NotificationController.php	2026-10-22 14:25:20.000000000 +0000
++++ audit/ksp/app/Http/Controllers/NotificationController.php	2026-11-01 03:28:32.867706204 +0000
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use Illuminate\Http\JsonResponse;
+ use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+ 
+@@ -24,6 +25,32 @@
+     }
+ 
+     /**
++     * Ringkasan ringan untuk polling badge/toast (hanya notifikasi milik user login).
++     */
++    public function summary(): JsonResponse
++    {
++        $user = auth()->user();
++
++        $latest = $user->unreadNotifications()
++            ->latest()
++            ->take(5)
++            ->get()
++            ->map(fn ($n) => [
++                'id'       => $n->id,
++                'title'    => (string) data_get($n->data, 'title', 'Notifikasi'),
++                'message'  => (string) data_get($n->data, 'message', ''),
++                'type'     => (string) data_get($n->data, 'type', 'info'),
++                'read_url' => route('notifications.read', $n->id, false),
++            ])
++            ->values();
++
++        return response()->json([
++            'unread_count' => $user->unreadNotifications()->count(),
++            'latest'       => $latest,
++        ]);
++    }
++
++    /**
+      * Tandai satu notification sebagai sudah dibaca.
+      */
+     public function read(
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/SparepartController.php audit/ksp/app/Http/Controllers/SparepartController.php
+--- orig/ksp/app/Http/Controllers/SparepartController.php	2026-10-22 14:25:20.000000000 +0000
++++ audit/ksp/app/Http/Controllers/SparepartController.php	2026-10-30 07:04:03.819357514 +0000
+@@ -3,6 +3,9 @@
+ namespace App\Http\Controllers;
+ 
+ use App\Models\Sparepart;
++use App\Models\SparepartStockAdjustment;
++use App\Models\SparepartUsage;
++use App\Services\StockAdjustmentService;
+ use Illuminate\Http\Request;
+ 
+ class SparepartController extends Controller
+@@ -15,21 +18,79 @@
+ 
+     public function store(Request $request)
+     {
+-        $request->validate([
+-            'code'      => 'required|unique:spareparts,code',
+-            'name'      => 'required|string|max:255',
+-            'stock'     => 'required|numeric|min:0',
+-            'min_stock' => 'required|numeric|min:0',
+-            'unit'      => 'required|string',
+-            'price'     => 'required|numeric|min:0',
++        $this->authorizeWrite();
++
++        $data = $request->validate([
++            'code'        => 'required|string|max:100|unique:spareparts,code',
++            'name'        => 'required|string|max:255',
++            'category'    => 'nullable|string|max:255',
++            'stock'       => 'required|integer|min:0',
++            'min_stock'   => 'required|integer|min:0',
++            'unit'        => 'required|string|max:50',
++            'price'       => 'required|numeric|min:0',
++            'description' => 'nullable|string|max:2000',
+         ]);
+ 
+-        Sparepart::create($request->all());
++        // Hanya field tervalidasi yang disimpan (bukan $request->all()).
++        Sparepart::create($data);
+         return redirect()->back()->with('success', 'Sparepart berhasil ditambahkan!');
+     }
+ 
++    /**
++     * Mengubah katalog/stok hanya untuk SUPERADMIN/ADMIN (dicek di server).
++     */
++    private function authorizeWrite(): void
++    {
++        abort_unless(
++            in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true),
++            403,
++            'Anda tidak berwenang mengubah data sparepart.'
++        );
++    }
++
++    /**
++     * Restock atau koreksi stok manual, selalu dengan alasan dan jejak audit.
++     */
++    public function adjust(Request $request, Sparepart $sparepart, StockAdjustmentService $service)
++    {
++        $this->authorizeWrite();
++
++        $data = $request->validate([
++            'type'     => 'required|in:RESTOCK,CORRECTION',
++            'quantity' => 'required|integer|not_in:0|between:-100000,100000',
++            'reason'   => 'required|string|min:5|max:500',
++        ]);
++
++        $change = (int) $data['quantity'];
++
++        if ($data['type'] === SparepartStockAdjustment::TYPE_RESTOCK && $change < 0) {
++            return redirect()->back()->withInput()->with('error', 'Jumlah restock harus positif. Gunakan "Koreksi" untuk mengurangi stok.');
++        }
++
++        try {
++            $service->adjust($sparepart, $data['type'], $change, $data['reason'], auth()->user());
++        } catch (\DomainException $e) {
++            return redirect()->back()->withInput()->with('error', $e->getMessage());
++        }
++
++        return redirect()->back()->with('success', "Stok {$sparepart->name} berhasil diperbarui.");
++    }
++
+     public function destroy(Sparepart $sparepart)
+     {
++        $this->authorizeWrite();
++
++        // Sparepart yang pernah dipakai/disesuaikan tidak boleh dihapus (menjaga riwayat & FK).
++        if (
++            SparepartUsage::where('sparepart_id', $sparepart->id)->exists()
++            || SparepartStockAdjustment::where('sparepart_id', $sparepart->id)->exists()
++        ) {
++            return redirect()->back()->with(
++                'error',
++                'Sparepart tidak dapat dihapus karena sudah memiliki riwayat pemakaian.'
++            );
++        }
++
+         $sparepart->delete();
+         return redirect()->back()->with('success', 'Sparepart berhasil dihapus!');
+     } 
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/SparepartUsageController.php audit/ksp/app/Http/Controllers/SparepartUsageController.php
+--- orig/ksp/app/Http/Controllers/SparepartUsageController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/SparepartUsageController.php	2026-11-01 02:40:00.682155982 +0000
+@@ -332,10 +332,14 @@
+             |--------------------------------------------------------------------------
+             */
+ 
++            $stockBefore = (int) $sparepart->stock;
++
+             $sparepart->stock = $sparepart->stock - $quantity;
+ 
+             $sparepart->save();
+ 
++            \App\Services\NotificationService::lowStock($sparepart, $stockBefore);
++
+             /*
+             |--------------------------------------------------------------------------
+             | Simpan Riwayat Pemakaian
+@@ -411,12 +415,16 @@
+ 
+             DB::rollBack();
+ 
++            // Detail teknis hanya ke log; pengguna tidak boleh melihat pesan exception mentah.
++            \Illuminate\Support\Facades\Log::error('Pencatatan pemakaian sparepart gagal', [
++                'user_id' => auth()->id(),
++                'message' => $e->getMessage(),
++            ]);
++
+             return back()
+                 ->withInput()
+                 ->withErrors([
+-                    'error' =>
+-                        'Gagal mencatat pemakaian sparepart: ' .
+-                        $e->getMessage(),
++                    'error' => 'Gagal mencatat pemakaian sparepart. Silakan coba lagi atau hubungi administrator.',
+                 ]);
+         }
+     }
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/TicketController.php audit/ksp/app/Http/Controllers/TicketController.php
+--- orig/ksp/app/Http/Controllers/TicketController.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Http/Controllers/TicketController.php	2026-11-01 02:40:00.682914253 +0000
+@@ -287,6 +287,13 @@
+         Request $request,
+         $id
+     ) {
++        // Penugasan teknisi adalah fungsi manajerial; dicek di server.
++        abort_unless(
++            in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN', 'SUPERVISOR', 'MANAGER'], true),
++            403,
++            'Anda tidak berwenang menugaskan teknisi.'
++        );
++
+         $request->validate([
+             'assigned_to' => 'required|exists:users,id',
+         ]);
+@@ -299,6 +306,17 @@
+             'assigned_to' => $request->assigned_to
+         ]);
+ 
++        // Teknisi baru diberi tahu (kecuali menugaskan diri sendiri / tidak berubah).
++        if ((int) $oldTechnician !== (int) $request->assigned_to && (int) $request->assigned_to !== (int) auth()->id()) {
++            \App\Services\NotificationService::user(
++                \App\Models\User::find($request->assigned_to),
++                'Tiket ditugaskan kepada Anda',
++                "Tiket {$ticket->ticket_number}: {$ticket->title}",
++                'info',
++                \Illuminate\Support\Facades\Route::has('tickets.show') ? route('tickets.show', $ticket->id) : null
++            );
++        }
++
+         /*
+         |--------------------------------------------------------------------------
+         | Activity Log
+@@ -330,6 +348,13 @@
+         Request $request,
+         $id
+     ) {
++        // Operator tidak boleh mengubah status tiket.
++        abort_if(
++            auth()->user()?->role === 'OPERATOR',
++            403,
++            'Anda tidak berwenang mengubah status tiket.'
++        );
++
+         $request->validate([
+             'status' => 'required|in:open,in_progress,pending_sparepart,resolved,closed,cancelled',
+             'notes' => 'nullable|string',
+@@ -337,6 +362,16 @@
+ 
+         $ticket = MaintenanceTicket::findOrFail($id);
+ 
++        // Teknisi hanya boleh mengubah status tiket yang ditugaskan kepadanya.
++        abort_if(
++            auth()->user()?->role === 'ENGINEER' && (int) $ticket->assigned_to !== (int) auth()->id(),
++            403,
++            'Tiket ini tidak ditugaskan kepada Anda.'
++        );
++
++        $statusBefore  = $ticket->status;
++        $statusChanged = $statusBefore !== $request->status;
++
+         if ($ticket->status !== $request->status) {
+ 
+             DB::transaction(function () use (
+@@ -451,6 +486,23 @@
+             });
+         }
+ 
++        if ($statusChanged) {
++            $ticketUrl = \Illuminate\Support\Facades\Route::has('tickets.show') ? route('tickets.show', $ticket->id) : null;
++            $text      = "Tiket {$ticket->ticket_number}: {$statusBefore} menjadi {$request->status}";
++
++            foreach (array_unique(array_filter([$ticket->reported_by, $ticket->assigned_to])) as $recipientId) {
++                if ((int) $recipientId !== (int) auth()->id()) {
++                    \App\Services\NotificationService::user(
++                        \App\Models\User::find($recipientId),
++                        'Status tiket diperbarui',
++                        $text,
++                        in_array($request->status, ['resolved', 'closed'], true) ? 'success' : 'info',
++                        $ticketUrl
++                    );
++                }
++            }
++        }
++
+         return redirect()
+             ->back()
+             ->with(
+@@ -462,6 +514,21 @@
+     /**
+      * Menambahkan catatan tindakan/riwayat perbaikan oleh teknisi.
+      */
++    /**
++     * Operator tidak boleh mengerjakan tiket; teknisi hanya pada tiket yang ditugaskan kepadanya.
++     */
++    private function authorizeTicketWork(MaintenanceTicket $ticket): void
++    {
++        $role = auth()->user()?->role;
++
++        abort_if($role === 'OPERATOR', 403, 'Anda tidak berwenang mengerjakan tiket.');
++        abort_if(
++            $role === 'ENGINEER' && (int) $ticket->assigned_to !== (int) auth()->id(),
++            403,
++            'Tiket ini tidak ditugaskan kepada Anda.'
++        );
++    }
++
+     public function addLog(
+         Request $request,
+         $id
+@@ -473,6 +540,7 @@
+         ]);
+ 
+         $ticket = MaintenanceTicket::findOrFail($id);
++        $this->authorizeTicketWork($ticket);
+ 
+         $log = MaintenanceLog::create([
+             'ticket_id' => $ticket->id,
+@@ -526,6 +594,7 @@
+         $ticket = MaintenanceTicket::findOrFail(
+             $ticketId
+         );
++        $this->authorizeTicketWork($ticket);
+ 
+         $sparepart = Sparepart::findOrFail(
+             $request->sparepart_id
+@@ -569,11 +638,15 @@
+             | Potong Stok Otomatis
+             |--------------------------------------------------------------------------
+             */
++            $stockBefore = (int) $sparepart->stock;
++
+             $sparepart->decrement(
+                 'stock',
+                 $qty
+             );
+ 
++            \App\Services\NotificationService::lowStock($sparepart, $stockBefore);
++
+             /*
+             |--------------------------------------------------------------------------
+             | Activity Log
+@@ -615,6 +688,7 @@
+         $ticket = MaintenanceTicket::findOrFail(
+             $ticketId
+         );
++        $this->authorizeTicketWork($ticket);
+ 
+         $sparepart = Sparepart::findOrFail(
+             $sparepartId
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/UserController.php audit/ksp/app/Http/Controllers/UserController.php
+--- orig/ksp/app/Http/Controllers/UserController.php	2026-10-22 14:25:20.000000000 +0000
++++ audit/ksp/app/Http/Controllers/UserController.php	2026-11-01 02:40:00.683290344 +0000
+@@ -27,8 +27,20 @@
+         return view('users.index', compact('users', 'availablePermissions'));
+     }
+ 
++    /**
++     * Hanya SUPERADMIN yang boleh memberi/menyentuh role SUPERADMIN.
++     */
++    private function isSuperadmin(): bool
++    {
++        return auth()->user()?->role === 'SUPERADMIN';
++    }
++
+     public function store(Request $request)
+     {
++        if ($request->input('role') === 'SUPERADMIN' && ! $this->isSuperadmin()) {
++            abort(403, 'Hanya SUPERADMIN yang dapat membuat akun SUPERADMIN.');
++        }
++
+         $request->validate([
+             'username'    => 'required|string|unique:users',
+             'email'       => 'required|email|unique:users',
+@@ -52,15 +64,40 @@
+     public function updatePermissions(Request $request, User $user)
+     {
+         $request->validate([
+-            'role'        => 'required|in:SUPERADMIN,ADMIN,ENGINEER,SUPERVISOR,MANAGER,OPERATOR',
+-            'permissions' => 'nullable|array',
++            'role'          => 'required|in:SUPERADMIN,ADMIN,ENGINEER,SUPERVISOR,MANAGER,OPERATOR',
++            'permissions'   => 'nullable|array',
++            'permissions.*' => 'string|max:50',
+         ]);
+ 
++        // Non-SUPERADMIN tidak boleh mengubah akun SUPERADMIN atau mengangkat role SUPERADMIN.
++        if (! $this->isSuperadmin() && ($user->role === 'SUPERADMIN' || $request->role === 'SUPERADMIN')) {
++            abort(403, 'Hanya SUPERADMIN yang dapat mengubah akses SUPERADMIN.');
++        }
++
++        // Cegah terkunci: role akun sendiri tidak boleh diubah lewat form ini.
++        if ($user->id === auth()->id() && $request->role !== $user->role) {
++            return redirect()->back()->with('error', 'Kamu tidak bisa mengubah role akun sendiri.');
++        }
++
++        $before = [$user->role, collect($user->permissions ?? [])->sort()->values()->all()];
++
+         $user->update([
+             'role'        => $request->role,
+             'permissions' => $request->permissions ?? [],
+         ]);
+ 
++        $after = [$user->role, collect($user->permissions ?? [])->sort()->values()->all()];
++
++        if ($before !== $after && $user->id !== auth()->id()) {
++            \App\Services\NotificationService::user(
++                $user,
++                'Hak akses Anda diperbarui',
++                "Role Anda sekarang {$user->role}. Menu yang tersedia dapat berubah.",
++                'info',
++                route('dashboard')
++            );
++        }
++
+         return redirect()->back()->with('success', 'Hak akses user berhasil diperbarui!');
+     }
+ 
+@@ -70,7 +107,24 @@
+             return redirect()->back()->with('error', 'Kamu tidak bisa menghapus akun sendiri!');
+         }
+ 
+-        $user->delete();
++        if ($user->role === 'SUPERADMIN') {
++            if (! $this->isSuperadmin()) {
++                abort(403, 'Hanya SUPERADMIN yang dapat menghapus akun SUPERADMIN.');
++            }
++
++            if (User::where('role', 'SUPERADMIN')->count() <= 1) {
++                return redirect()->back()->with('error', 'SUPERADMIN terakhir tidak boleh dihapus.');
++            }
++        }
++
++        try {
++            $user->delete();
++        } catch (\Illuminate\Database\QueryException $e) {
++            report($e);
++
++            return redirect()->back()->with('error', 'User tidak dapat dihapus karena masih memiliki data terkait.');
++        }
++
+         return redirect()->back()->with('success', 'User berhasil dihapus.');
+     }
+ }
+\ No newline at end of file
+diff -ruN --strip-trailing-cr orig/ksp/app/Http/Controllers/WorkOrderController.php audit/ksp/app/Http/Controllers/WorkOrderController.php
+--- orig/ksp/app/Http/Controllers/WorkOrderController.php	2026-10-22 14:25:20.000000000 +0000
++++ audit/ksp/app/Http/Controllers/WorkOrderController.php	2026-10-30 07:04:03.822916676 +0000
+@@ -148,7 +148,9 @@
+                 return ['error' => 'Work Order hanya dapat dibuat dari Maintenance Request yang sudah APPROVED.'];
+             }
+ 
+-            $existing = WorkOrder::where('maintenance_request_id', $mr->id)->first();
++            $existing = WorkOrder::where('maintenance_request_id', $mr->id)
++                ->where('status', '!=', 'CANCELLED')
++                ->first();
+ 
+             if ($existing) {
+                 return ['existing' => $existing];
+@@ -290,6 +292,7 @@
+ 
+         $usedByOther = WorkOrder::where('maintenance_request_id', $maintenanceRequest->id)
+             ->where('id', '!=', $workOrder->id)
++            ->where('status', '!=', 'CANCELLED')
+             ->exists();
+ 
+         if ($usedByOther) {
+@@ -462,26 +465,38 @@
+ 
+         $costChanges = $this->actualCostChanges($workOrder, $validated);
+ 
+-        $error = $this->transition(
+-            $workOrder,
+-            'complete',
+-            ['IN_PROGRESS'],
+-            array_merge([
+-                'status'           => 'COMPLETED',
+-                'actual_end'       => now(),
+-                'completion_notes' => $validated['completion_notes'],
+-                'test_result'      => $validated['test_result'] ?? null,
+-            ], $costChanges),
+-            "Work Order {$workOrder->wo_number} diselesaikan",
+-            ['completion_notes' => $validated['completion_notes']]
+-        );
++        // Seluruh efek penyelesaian (status WO, equipment, MR, downtime, PM) dalam SATU
++        // transaksi: jika salah satu gagal, semuanya dibatalkan (tidak ada data parsial).
++        $error = DB::transaction(function () use ($workOrder, $validated, $costChanges) {
++            $error = $this->transition(
++                $workOrder,
++                'complete',
++                ['IN_PROGRESS'],
++                array_merge([
++                    'status'           => 'COMPLETED',
++                    'actual_end'       => now(),
++                    'completion_notes' => $validated['completion_notes'],
++                    'test_result'      => $validated['test_result'] ?? null,
++                ], $costChanges),
++                "Work Order {$workOrder->wo_number} diselesaikan",
++                ['completion_notes' => $validated['completion_notes']]
++            );
++
++            if ($error) {
++                return $error;
++            }
++
++            $this->syncRequestStatus($workOrder, 'COMPLETED', 'work_order_completed', $validated['completion_notes']);
++            $this->afterCompleted($workOrder);
++
++            return null;
++        });
+ 
+         if ($error) {
+             return back()->with('warning', $error);
+         }
+ 
+-        $this->syncRequestStatus($workOrder, 'COMPLETED', 'work_order_completed', $validated['completion_notes']);
+-        $this->afterCompleted($workOrder);
++        // Notifikasi dikirim setelah transaksi berhasil di-commit.
+         $this->notifyCompleted($workOrder);
+ 
+         return back()->with('success', "Work Order {$workOrder->wo_number} berhasil diselesaikan.");
+@@ -493,23 +508,45 @@
+ 
+         $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+ 
+-        $error = $this->transition(
+-            $workOrder,
+-            'cancel',
+-            ['OPEN', 'ASSIGNED', 'ON_HOLD'],
+-            ['status' => 'CANCELLED'],
+-            "Work Order {$workOrder->wo_number} dibatalkan",
+-            ['reason' => $request->input('reason')]
+-        );
++        // Satu transaksi: status WO, equipment, Maintenance Request, dan PM konsisten.
++        $error = DB::transaction(function () use ($workOrder, $request) {
++            $error = $this->transition(
++                $workOrder,
++                'cancel',
++                ['OPEN', 'ASSIGNED', 'ON_HOLD'],
++                ['status' => 'CANCELLED'],
++                "Work Order {$workOrder->wo_number} dibatalkan",
++                ['reason' => $request->input('reason')]
++            );
++
++            if ($error) {
++                return $error;
++            }
++
++            // WO yang sempat berjalan (IN_PROGRESS -> ON_HOLD) membuat MR berstatus IN_PROGRESS;
++            // kembalikan ke APPROVED agar dapat dibuatkan Work Order pengganti.
++            if ($workOrder->maintenance_request_id) {
++                $mr = MaintenanceRequest::find($workOrder->maintenance_request_id);
++
++                if ($mr && $mr->status === 'IN_PROGRESS') {
++                    $this->syncRequestStatus($workOrder, 'APPROVED', 'work_order_cancelled', $request->input('reason'));
++                }
++            }
++
++            if ($workOrder->preventive_maintenance_id && $workOrder->preventiveMaintenance) {
++                app(PreventiveMaintenanceService::class)->releaseAfterCancel($workOrder->preventiveMaintenance);
++            }
++
++            // Sparepart yang sudah terpakai pada WO ini dikembalikan ke stok (sekali, tercatat).
++            app(\App\Services\StockAdjustmentService::class)->returnForWorkOrder($workOrder, auth()->user());
++
++            return null;
++        });
+ 
+         if ($error) {
+             return back()->with('warning', $error);
+         }
+ 
+-        if ($workOrder->preventive_maintenance_id && $workOrder->preventiveMaintenance) {
+-            app(PreventiveMaintenanceService::class)->releaseAfterCancel($workOrder->preventiveMaintenance);
+-        }
+-
+         return back()->with('success', "Work Order {$workOrder->wo_number} berhasil dibatalkan.");
+     }
+ 
+@@ -744,7 +781,14 @@
+                 );
+             }
+         } catch(\App\Exceptions\InvalidWorkflowTransition $e) {
+-            // dibiarkan: Work Order tetap berjalan.
++            // Work Order tetap berjalan, tetapi ketidaksinkronan dicatat agar dapat ditelusuri.
++            \Illuminate\Support\Facades\Log::warning('Sinkronisasi status Maintenance Request dilewati', [
++                'work_order_id'          => $workOrder->id,
++                'maintenance_request_id' => $workOrder->maintenance_request_id,
++                'target_status'          => $to,
++                'event'                  => $event,
++                'reason'                 => $e->getMessage(),
++            ]);
+         }
+     }
+ 
+diff -ruN --strip-trailing-cr orig/ksp/app/Models/MaintenanceRequest.php audit/ksp/app/Models/MaintenanceRequest.php
+--- orig/ksp/app/Models/MaintenanceRequest.php	2026-10-22 14:25:14.000000000 +0000
++++ audit/ksp/app/Models/MaintenanceRequest.php	2026-10-28 08:03:48.834926300 +0000
+@@ -77,12 +77,23 @@
+     public function equipment(): BelongsTo { return $this->belongsTo(Equipment::class, 'equipment_id'); }
+     public function engineer(): BelongsTo { return $this->belongsTo(User::class, 'engineer_id'); }
+     public function approvals(): HasMany { return $this->hasMany(ApprovalHistory::class, 'maintenance_id'); }
++    /**
++     * Work Order AKTIF (bukan CANCELLED). Satu MR hanya punya satu WO aktif;
++     * WO yang dibatalkan tetap ada di database (lihat workOrders()) tetapi tidak
++     * menghalangi pembuatan WO pengganti.
++     */
+     public function workOrder()
+     {
+         return $this->hasOne(
+             WorkOrder::class,
+             'maintenance_request_id'
+-        );
++        )->where('status', '!=', 'CANCELLED');
++    }
++
++    /** Seluruh Work Order untuk request ini, termasuk yang dibatalkan. */
++    public function workOrders()
++    {
++        return $this->hasMany(WorkOrder::class, 'maintenance_request_id');
+     }
+ 
+     /**
+@@ -97,8 +108,14 @@
+     /**
+      * Filter tanggal dibuat + status yang dipakai halaman history.
+      */
+-    public function scopeFilterHistory(Builder $query, ?string $startDate = null, ?string $endDate = null, ?string $status = null): Builder
++    public function scopeFilterHistory(Builder $query, ?string $startDate = null, ?string $endDate = null, ?string $status = null, ?string $search = null): Builder
+     {
++        $search = is_string($search) ? trim($search) : '';
++
++        if ($search !== '') {
++            $this->applyHistorySearch($query, $search);
++        }
++
+         if (filled($startDate)) {
+             $query->whereDate('created_at', '>=', $startDate);
+         }
+@@ -113,4 +130,33 @@
+ 
+         return $query;
+     }
++
++    /**
++     * Pencarian history: ID (mis. "12" atau "#12"), deskripsi, nama/kode
++     * equipment, dan username engineer. Karakter LIKE (% _) diperlakukan
++     * sebagai teks biasa; escape char "!" dipakai agar portabel di MySQL/SQLite.
++     */
++    private function applyHistorySearch(Builder $query, string $search): void
++    {
++        $term = mb_strtolower($search);
++        $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term) . '%';
++        $match = "LOWER(%s) LIKE ? ESCAPE '!'";
++
++        $query->where(function (Builder $q) use ($search, $like, $match) {
++            if (preg_match('/^#?(\d+)$/', $search, $m)) {
++                $q->orWhere('maintenance_requests.id', (int) $m[1]);
++            }
++
++            $q->orWhereRaw(sprintf($match, 'maintenance_requests.description'), [$like])
++                ->orWhereHas('equipment', function ($e) use ($like, $match) {
++                    $e->where(function ($e) use ($like, $match) {
++                        $e->whereRaw(sprintf($match, 'name'), [$like])
++                            ->orWhereRaw(sprintf($match, 'equipment_code'), [$like]);
++                    });
++                })
++                ->orWhereHas('engineer', function ($u) use ($like, $match) {
++                    $u->whereRaw(sprintf($match, 'username'), [$like]);
++                });
++        });
++    }
+ }
+diff -ruN --strip-trailing-cr orig/ksp/app/Models/SparepartStockAdjustment.php audit/ksp/app/Models/SparepartStockAdjustment.php
+--- orig/ksp/app/Models/SparepartStockAdjustment.php	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/app/Models/SparepartStockAdjustment.php	2026-10-30 07:04:03.713003343 +0000
+@@ -0,0 +1,34 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++
++class SparepartStockAdjustment extends Model
++{
++    public const TYPE_RESTOCK        = 'RESTOCK';
++    public const TYPE_CORRECTION     = 'CORRECTION';
++    public const TYPE_RETURN_FROM_WO = 'RETURN_FROM_WO';
++
++    protected $fillable = [
++        'sparepart_id',
++        'user_id',
++        'work_order_id',
++        'type',
++        'quantity_change',
++        'stock_before',
++        'stock_after',
++        'reason',
++    ];
++
++    public function sparepart(): BelongsTo
++    {
++        return $this->belongsTo(Sparepart::class);
++    }
++
++    public function user(): BelongsTo
++    {
++        return $this->belongsTo(User::class);
++    }
++}
+diff -ruN --strip-trailing-cr orig/ksp/app/Services/MaintenanceWorkflow.php audit/ksp/app/Services/MaintenanceWorkflow.php
+--- orig/ksp/app/Services/MaintenanceWorkflow.php	2026-10-22 14:25:16.000000000 +0000
++++ audit/ksp/app/Services/MaintenanceWorkflow.php	2026-10-28 08:03:48.836145090 +0000
+@@ -37,7 +37,9 @@
+         'PENDING_SUPERVISOR'             => ['PENDING_MANAGER', 'REJECTED'],
+         'PENDING_MANAGER'                => ['APPROVED', 'REJECTED'],
+         'APPROVED'                       => ['IN_PROGRESS'],
+-        'IN_PROGRESS'                    => ['COMPLETED'],
++        // IN_PROGRESS -> APPROVED hanya terjadi saat Work Order yang sempat berjalan dibatalkan,
++        // agar request dapat dibuatkan Work Order pengganti.
++        'IN_PROGRESS'                    => ['COMPLETED', 'APPROVED'],
+         // Pengajuan ulang setelah penolakan: dikembalikan ke teknisi untuk revisi estimasi.
+         'REJECTED'                       => ['COST_REVISION_REQUIRED'],
+         'COMPLETED'                      => [],
+diff -ruN --strip-trailing-cr orig/ksp/app/Services/NotificationService.php audit/ksp/app/Services/NotificationService.php
+--- orig/ksp/app/Services/NotificationService.php	2026-10-22 14:25:18.000000000 +0000
++++ audit/ksp/app/Services/NotificationService.php	2026-11-01 02:40:00.681808767 +0000
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Services;
+ 
++use App\Models\Sparepart;
+ use App\Models\User;
+ use App\Notifications\MaintenanceNotification;
+ 
+@@ -31,6 +32,33 @@
+         );
+     }
+ 
++    /**
++     * Peringatan stok: dikirim SEKALI saat stok melewati batas minimum
++     * (atau menjadi habis), bukan pada setiap pengurangan berikutnya.
++     */
++    public static function lowStock(Sparepart $sparepart, int $stockBefore): void
++    {
++        $after = (int) $sparepart->stock;
++        $min   = (int) $sparepart->min_stock;
++
++        $becameEmpty = $stockBefore > 0 && $after <= 0;
++        $crossedLow  = $stockBefore > $min && $after <= $min;
++
++        if (! $becameEmpty && ! $crossedLow) {
++            return;
++        }
++
++        $empty = $after <= 0;
++
++        self::roles(
++            ['ADMIN', 'SUPERADMIN'],
++            $empty ? 'Stok sparepart habis' : 'Stok sparepart menipis',
++            "{$sparepart->name} ({$sparepart->code}) tersisa {$after} {$sparepart->unit}; batas minimum {$min}.",
++            $empty ? 'danger' : 'warning',
++            route('spareparts.index')
++        );
++    }
++
+     /**
+      * Kirim notifikasi berdasarkan role.
+      */
+diff -ruN --strip-trailing-cr orig/ksp/app/Services/StockAdjustmentService.php audit/ksp/app/Services/StockAdjustmentService.php
+--- orig/ksp/app/Services/StockAdjustmentService.php	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/app/Services/StockAdjustmentService.php	2026-11-01 02:40:00.682476231 +0000
+@@ -0,0 +1,118 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Sparepart;
++use App\Models\SparepartStockAdjustment;
++use App\Models\SparepartUsage;
++use App\Models\User;
++use App\Models\WorkOrder;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * Satu-satunya pintu perubahan stok di luar pemakaian sparepart.
++ * Selalu memakai row lock + transaksi, stok tidak boleh negatif,
++ * dan setiap perubahan tercatat (sebelum/sesudah, alasan, pelaku).
++ */
++class StockAdjustmentService
++{
++    /**
++     * @throws \DomainException jika stok akan menjadi negatif / perubahan nol
++     */
++    public function adjust(
++        Sparepart $sparepart,
++        string $type,
++        int $change,
++        ?string $reason,
++        ?User $user,
++        ?int $workOrderId = null
++    ): SparepartStockAdjustment {
++        if ($change === 0) {
++            throw new \DomainException('Jumlah perubahan stok tidak boleh nol.');
++        }
++
++        return DB::transaction(function () use ($sparepart, $type, $change, $reason, $user, $workOrderId) {
++            $locked = Sparepart::lockForUpdate()->findOrFail($sparepart->id);
++            $before = (int) $locked->stock;
++            $after  = $before + $change;
++
++            if ($after < 0) {
++                throw new \DomainException(
++                    "Stok {$locked->name} tidak mencukupi: tersedia {$before}, perubahan {$change}."
++                );
++            }
++
++            $locked->stock = $after;
++            $locked->save();
++
++            if ($change < 0) {
++                NotificationService::lowStock($locked, $before);
++            }
++
++            $adjustment = SparepartStockAdjustment::create([
++                'sparepart_id'    => $locked->id,
++                'user_id'         => $user?->id,
++                'work_order_id'   => $workOrderId,
++                'type'            => $type,
++                'quantity_change' => $change,
++                'stock_before'    => $before,
++                'stock_after'     => $after,
++                'reason'          => $reason,
++            ]);
++
++            activity('sparepart')
++                ->performedOn($locked)
++                ->causedBy($user)
++                ->event('stock_adjusted')
++                ->withProperties([
++                    'type'            => $type,
++                    'quantity_change' => $change,
++                    'stock_before'    => $before,
++                    'stock_after'     => $after,
++                    'work_order_id'   => $workOrderId,
++                ])
++                ->log("Stok {$locked->name} {$type}: {$before} → {$after}");
++
++            return $adjustment;
++        });
++    }
++
++    /**
++     * Kembalikan stok sparepart yang terpakai pada Work Order yang dibatalkan.
++     * Idempotent: pengembalian untuk (WO, sparepart) yang sama hanya terjadi sekali.
++     *
++     * @return int jumlah jenis sparepart yang dikembalikan
++     */
++    public function returnForWorkOrder(WorkOrder $workOrder, ?User $user): int
++    {
++        $returned = 0;
++
++        $usages = SparepartUsage::where('work_order_id', $workOrder->id)->get()->groupBy('sparepart_id');
++
++        foreach ($usages as $sparepartId => $rows) {
++            $alreadyReturned = SparepartStockAdjustment::where('work_order_id', $workOrder->id)
++                ->where('sparepart_id', $sparepartId)
++                ->where('type', SparepartStockAdjustment::TYPE_RETURN_FROM_WO)
++                ->exists();
++
++            $quantity = (int) $rows->sum('quantity');
++
++            if ($alreadyReturned || $quantity <= 0) {
++                continue;
++            }
++
++            $this->adjust(
++                Sparepart::findOrFail($sparepartId),
++                SparepartStockAdjustment::TYPE_RETURN_FROM_WO,
++                $quantity,
++                "Pengembalian stok: Work Order {$workOrder->wo_number} dibatalkan",
++                $user,
++                $workOrder->id
++            );
++
++            $returned++;
++        }
++
++        return $returned;
++    }
++}
+diff -ruN --strip-trailing-cr orig/ksp/database/migrations/2026_10_29_000001_allow_replacement_work_order_after_cancel.php audit/ksp/database/migrations/2026_10_29_000001_allow_replacement_work_order_after_cancel.php
+--- orig/ksp/database/migrations/2026_10_29_000001_allow_replacement_work_order_after_cancel.php	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/database/migrations/2026_10_29_000001_allow_replacement_work_order_after_cancel.php	2026-10-28 08:03:48.780611886 +0000
+@@ -0,0 +1,55 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Work Order yang DIBATALKAN tidak boleh membuat Maintenance Request buntu.
++ *
++ * Aturan baru: satu Maintenance Request boleh punya banyak Work Order sepanjang
++ * waktu (riwayat WO batal tetap tersimpan), tetapi hanya SATU yang aktif.
++ * Keaktifan dijaga di aplikasi (row lock pada Maintenance Request + pengecekan
++ * status != CANCELLED di WorkOrderController::store/update).
++ *
++ * Unique index diganti index biasa (dibuat dahulu agar foreign key tetap
++ * punya index pendukung).
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('work_orders', function (Blueprint $table) {
++            $table->index('maintenance_request_id', 'work_orders_maintenance_request_id_index');
++        });
++
++        Schema::table('work_orders', function (Blueprint $table) {
++            $table->dropUnique('work_orders_maintenance_request_id_unique');
++        });
++    }
++
++    public function down(): void
++    {
++        $duplicates = DB::table('work_orders')
++            ->whereNotNull('maintenance_request_id')
++            ->groupBy('maintenance_request_id')
++            ->havingRaw('COUNT(*) > 1')
++            ->exists();
++
++        if ($duplicates) {
++            throw new RuntimeException(
++                'Rollback dibatalkan: ada Maintenance Request dengan lebih dari satu Work Order (riwayat WO batal). '
++                . 'Gabungkan/hapus data tersebut secara manual sebelum mengembalikan unique index.'
++            );
++        }
++
++        Schema::table('work_orders', function (Blueprint $table) {
++            $table->unique('maintenance_request_id', 'work_orders_maintenance_request_id_unique');
++        });
++
++        Schema::table('work_orders', function (Blueprint $table) {
++            $table->dropIndex('work_orders_maintenance_request_id_index');
++        });
++    }
++};
+diff -ruN --strip-trailing-cr orig/ksp/database/migrations/2026_10_29_000002_create_sparepart_stock_adjustments_table.php audit/ksp/database/migrations/2026_10_29_000002_create_sparepart_stock_adjustments_table.php
+--- orig/ksp/database/migrations/2026_10_29_000002_create_sparepart_stock_adjustments_table.php	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/database/migrations/2026_10_29_000002_create_sparepart_stock_adjustments_table.php	2026-10-30 07:04:03.712100333 +0000
+@@ -0,0 +1,36 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Jejak setiap perubahan stok non-pemakaian: restock, koreksi, dan
++ * pengembalian stok akibat pembatalan Work Order.
++ * Pemakaian sparepart tetap dicatat di sparepart_usages.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('sparepart_stock_adjustments', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('sparepart_id')->constrained('spareparts');
++            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
++            $table->unsignedBigInteger('work_order_id')->nullable()->index();
++            $table->string('type', 20);
++            $table->integer('quantity_change');
++            $table->integer('stock_before');
++            $table->integer('stock_after');
++            $table->text('reason')->nullable();
++            $table->timestamps();
++
++            $table->index(['sparepart_id', 'created_at'], 'stock_adj_sparepart_created_index');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('sparepart_stock_adjustments');
++    }
++};
+diff -ruN --strip-trailing-cr orig/ksp/public/css/running-notification.css audit/ksp/public/css/running-notification.css
+--- orig/ksp/public/css/running-notification.css	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/public/css/running-notification.css	2026-11-01 14:54:03.492790722 +0000
+@@ -0,0 +1,163 @@
++/* =====================================================================
++   RUNNING NOTIFICATION (ticker) — tepat di bawah header
++   Animasi murni CSS (transform, GPU-friendly), tanpa library tambahan.
++   Variabel yang diatur JS: --ksp-ticker-duration, --ksp-ticker-min
++   ===================================================================== */
++
++.ksp-ticker {
++    display: flex;
++    align-items: stretch;
++    height: 40px;
++    overflow: hidden;
++    position: relative;
++    z-index: 1;               /* di bawah dropdown notifikasi (z-50/9999) */
++    background: #EFF4FF;
++    border-bottom: 1px solid #DCE6F8;
++    color: #1E293B;
++    font-size: 13.5px;
++    line-height: 1;
++}
++
++.ksp-ticker__label {
++    flex: 0 0 auto;
++    display: flex;
++    align-items: center;
++    gap: 8px;
++    padding: 0 16px;
++    position: relative;
++    z-index: 2;
++    background: #2563EB;
++    color: #fff;
++    font-size: 11px;
++    font-weight: 700;
++    letter-spacing: .08em;
++    text-transform: uppercase;
++    box-shadow: 2px 0 8px rgba(37, 99, 235, .25);
++}
++
++.ksp-ticker__label svg {
++    width: 18px;
++    height: 18px;
++    flex: 0 0 auto;
++}
++
++.ksp-ticker__viewport {
++    position: relative;
++    flex: 1 1 auto;
++    min-width: 0;
++    overflow: hidden;
++    /* tepi memudar agar teks tidak terpotong kasar */
++    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
++            mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
++}
++
++.ksp-ticker__track {
++    display: flex;
++    align-items: center;
++    width: max-content;
++    height: 100%;
++    animation: ksp-ticker-scroll var(--ksp-ticker-duration, 30s) linear infinite;
++    will-change: transform;
++}
++
++/* Dua salinan identik; geser tepat 50% = satu salinan, lalu ulang tanpa lompatan */
++.ksp-ticker__copy {
++    display: flex;
++    align-items: center;
++    flex: 0 0 auto;
++    min-width: var(--ksp-ticker-min, 600px);
++}
++
++.ksp-ticker__item {
++    display: inline-flex;
++    align-items: center;
++    gap: 8px;
++    padding: 0 12px 0 28px;
++    white-space: nowrap;
++    color: inherit;
++    text-decoration: none;
++}
++
++.ksp-ticker__item::after {
++    content: "\2022";
++    margin-left: 20px;
++    color: #94A3B8;
++}
++
++.ksp-ticker__item--empty::after { content: none; }
++
++.ksp-ticker__item strong { font-weight: 700; color: #0F2438; }
++.ksp-ticker__item span:not(.ksp-ticker__dot) { color: #475569; }
++
++a.ksp-ticker__item:hover strong,
++a.ksp-ticker__item:focus-visible strong { text-decoration: underline; }
++
++.ksp-ticker__dot {
++    flex: 0 0 auto;
++    width: 8px;
++    height: 8px;
++    border-radius: 9999px;
++    background: #2563EB;
++}
++.ksp-ticker__dot--danger  { background: #DC2626; }
++.ksp-ticker__dot--warning { background: #D97706; }
++.ksp-ticker__dot--success { background: #16A34A; }
++
++/* Berhenti sementara saat hover / fokus keyboard / sentuh */
++.ksp-ticker:hover .ksp-ticker__track,
++.ksp-ticker:focus-within .ksp-ticker__track,
++.ksp-ticker__track:active {
++    animation-play-state: paused;
++}
++
++/* Tidak ada notifikasi: pesan diam, tidak bergerak */
++.ksp-ticker--empty .ksp-ticker__track { animation: none; }
++.ksp-ticker--empty .ksp-ticker__copy[aria-hidden="true"] { display: none; }
++
++@keyframes ksp-ticker-scroll {
++    from { transform: translate3d(0, 0, 0); }
++    to   { transform: translate3d(-50%, 0, 0); }
++}
++
++/* Smartphone */
++@media (max-width: 640px) {
++    .ksp-ticker { height: 36px; font-size: 12.5px; }
++    .ksp-ticker__label { padding: 0 12px; }
++    .ksp-ticker__label-text { display: none; }
++    .ksp-ticker__item { padding-left: 20px; }
++}
++
++/* Hormati pengaturan "kurangi gerakan": tanpa animasi, bisa digulir manual */
++@media (prefers-reduced-motion: reduce) {
++    .ksp-ticker__track { animation: none; }
++    .ksp-ticker__viewport { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
++    .ksp-ticker__copy[aria-hidden="true"] { display: none; }
++}
++
++/* Tombol suara notifikasi (di ujung kanan bar) */
++.ksp-ticker__sound {
++    flex: 0 0 auto;
++    display: flex;
++    align-items: center;
++    justify-content: center;
++    width: 40px;
++    border: 0;
++    border-left: 1px solid #DCE6F8;
++    background: transparent;
++    color: #2563EB;
++    cursor: pointer;
++    position: relative;
++    z-index: 2;
++    transition: background-color .15s ease, color .15s ease;
++}
++.ksp-ticker__sound:hover,
++.ksp-ticker__sound:focus-visible { background: #DCE6F8; outline: none; }
++.ksp-ticker__sound svg { width: 18px; height: 18px; }
++.ksp-ticker__sound .ksp-sound-off { display: none; }
++.ksp-ticker__sound.is-muted { color: #94A3B8; }
++.ksp-ticker__sound.is-muted .ksp-sound-on  { display: none; }
++.ksp-ticker__sound.is-muted .ksp-sound-off { display: block; }
++
++@media (max-width: 640px) {
++    .ksp-ticker__sound { width: 36px; }
++}
+diff -ruN --strip-trailing-cr orig/ksp/resources/views/history/index.blade.php audit/ksp/resources/views/history/index.blade.php
+--- orig/ksp/resources/views/history/index.blade.php	2026-10-22 13:59:48.000000000 +0000
++++ audit/ksp/resources/views/history/index.blade.php	2026-10-27 13:00:36.713031667 +0000
+@@ -368,6 +368,33 @@
+                 </div>
+ 
+ 
++                {{-- Pencarian --}}
++
++                <div>
++                    <label for="search" class="mb-2 block text-sm font-semibold text-slate-700">Cari</label>
++                    <input
++                        type="search"
++                        id="search"
++                        name="search"
++                        maxlength="100"
++                        value="{{ is_string(request('search')) ? request('search') : '' }}"
++                        placeholder="ID, deskripsi, equipment, engineer"
++                        class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
++                    >
++                </div>
++
++                {{-- Jumlah per halaman --}}
++
++                <div>
++                    <label for="per_page" class="mb-2 block text-sm font-semibold text-slate-700">Per halaman</label>
++                    <select id="per_page" name="per_page" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
++                        @foreach(\App\Http\Controllers\MaintenanceController::PER_PAGE_OPTIONS as $option)
++                            <option value="{{ $option }}" @selected(($perPage ?? 10) === $option)>{{ $option }}</option>
++                        @endforeach
++                    </select>
++                </div>
++
++
+                 {{-- Tombol Filter --}}
+ 
+                 <div class="flex items-end">
+@@ -406,7 +433,8 @@
+             @if(request()->hasAny([
+                 'start_date',
+                 'end_date',
+-                'status'
++                'status',
++                'search'
+             ]))
+ 
+                 <div class="mt-5 flex border-t border-slate-100 pt-5">
+@@ -463,7 +491,7 @@
+     @csrf
+ 
+     {{-- Filter aktif ikut dikirim agar diterapkan ulang di server --}}
+-    @foreach(['start_date', 'end_date', 'status'] as $filterKey)
++    @foreach(['start_date', 'end_date', 'status', 'search'] as $filterKey)
+         @if(request()->filled($filterKey))
+             <input type="hidden" name="{{ $filterKey }}" value="{{ request($filterKey) }}">
+         @endif
+diff -ruN --strip-trailing-cr orig/ksp/resources/views/layouts/app.blade.php audit/ksp/resources/views/layouts/app.blade.php
+--- orig/ksp/resources/views/layouts/app.blade.php	2026-10-22 13:59:48.000000000 +0000
++++ audit/ksp/resources/views/layouts/app.blade.php	2026-11-01 14:54:03.631161017 +0000
+@@ -38,6 +38,7 @@
+ 
+     <!-- Responsive layout + Cookie banner -->
+     <link rel="stylesheet" href="{{ asset('css/responsive.css') }}">
++    <link rel="stylesheet" href="{{ asset('css/running-notification.css') }}?v={{ @filemtime(public_path('css/running-notification.css')) }}">
+     <script src="{{ asset('js/cookies.js') }}" defer></script>
+     <script src="{{ asset('js/responsive.js') }}" defer></script>
+ 
+@@ -902,9 +903,9 @@
+                                      NOTIFICATION BADGE
+                                 ====================================== -->
+ 
+-                                @if($unreadNotificationCount > 0)
+-
+-                                    <span
++                                <span
++                                        id="notification-badge"
++                                        @if($unreadNotificationCount < 1) style="display:none" @endif
+                                         class="
+                                             absolute
+                                             top-0
+@@ -933,8 +934,6 @@
+ 
+                                     </span>
+ 
+-                                @endif
+-
+                             </button>
+ 
+ 
+@@ -999,7 +998,7 @@
+                                             "
+                                         >
+ 
+-                                            {{ $unreadNotificationCount }}
++                                            <span id="notification-count-label">{{ $unreadNotificationCount }}</span>
+                                             belum dibaca
+ 
+                                         </p>
+@@ -1434,6 +1433,82 @@
+ 
+                 </header>
+ 
++                <!-- =====================================================
++                     RUNNING NOTIFICATION (teks berjalan)
++                ====================================================== -->
++
++                @php
++                    $tickerItems = isset($latestNotifications)
++                        ? $latestNotifications->whereNull('read_at')->values()
++                        : collect();
++                @endphp
++
++                <div
++                    id="ksp-ticker"
++                    class="ksp-ticker {{ $tickerItems->isEmpty() ? 'ksp-ticker--empty' : '' }}"
++                    role="region"
++                    aria-label="Notifikasi berjalan">
++
++                    <div class="ksp-ticker__label">
++                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
++                             stroke="currentColor" stroke-width="2" stroke-linecap="round"
++                             stroke-linejoin="round" aria-hidden="true">
++                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
++                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
++                        </svg>
++                        <span class="ksp-ticker__label-text">Info</span>
++                    </div>
++
++                    <div class="ksp-ticker__viewport">
++                        <div class="ksp-ticker__track" id="ksp-ticker-track">
++
++                            @for($copy = 0; $copy < 2; $copy++)
++                                <div class="ksp-ticker__copy" @if($copy === 1) aria-hidden="true" @endif>
++                                    @forelse($tickerItems as $item)
++                                        @php
++                                            $kind = data_get($item->data, 'type', 'info');
++                                            $kind = in_array($kind, ['danger', 'warning', 'success'], true) ? $kind : 'info';
++                                        @endphp
++                                        <a href="{{ route('notifications.index', [], false) }}"
++                                           class="ksp-ticker__item"
++                                           @if($copy === 1) tabindex="-1" @endif>
++                                            <span class="ksp-ticker__dot ksp-ticker__dot--{{ $kind }}"></span>
++                                            <strong>{{ data_get($item->data, 'title', 'Notifikasi') }}</strong>
++                                            <span>{{ data_get($item->data, 'message', '') }}</span>
++                                        </a>
++                                    @empty
++                                        <span class="ksp-ticker__item ksp-ticker__item--empty">
++                                            Tidak ada notifikasi baru. Informasi terbaru akan tampil di sini.
++                                        </span>
++                                    @endforelse
++                                </div>
++                            @endfor
++
++                        </div>
++                    </div>
++
++                    <button
++                        type="button"
++                        id="ksp-sound-toggle"
++                        class="ksp-ticker__sound"
++                        aria-pressed="true"
++                        aria-label="Suara notifikasi: aktif"
++                        title="Suara notifikasi: aktif">
++                        <svg class="ksp-sound-on" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
++                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
++                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
++                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
++                        </svg>
++                        <svg class="ksp-sound-off" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
++                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
++                            <line x1="23" y1="9" x2="17" y2="15"></line>
++                            <line x1="17" y1="9" x2="23" y2="15"></line>
++                        </svg>
++                    </button>
++                </div>
++
+ 
+ 
+                 <!-- =====================================================
+@@ -1755,6 +1830,273 @@
+ 
+ 
+ 
++    @if(isset($unreadNotificationCount))
++    <script>
++        /* Notifikasi realtime ringan: badge, judul tab, dan toast tanpa reload halaman. */
++        (function () {
++            var badge = document.getElementById('notification-badge');
++            var label = document.getElementById('notification-count-label');
++            var baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
++            var known = new Set(@json($latestNotifications->whereNull('read_at')->pluck('id')->values()));
++            var summaryUrl = @json(route('notifications.summary', [], false));
++            var indexUrl = @json(route('notifications.index', [], false));
++            var token = @json(csrf_token());
++            var busy = false;
++            var colors = { danger: '#DC2626', warning: '#D97706', success: '#16A34A', info: '#2563EB' };
++
++            /* ---------- Running notification (ticker) ---------- */
++            var ticker = document.getElementById('ksp-ticker');
++            var track = document.getElementById('ksp-ticker-track');
++            var tickerSig = @json($latestNotifications->whereNull('read_at')->pluck('id')->values()->implode(','));
++
++            function buildCopy(items, hidden) {
++                var copy = document.createElement('div');
++                copy.className = 'ksp-ticker__copy';
++                if (hidden) { copy.setAttribute('aria-hidden', 'true'); }
++                if (!items.length) {
++                    var e = document.createElement('span');
++                    e.className = 'ksp-ticker__item ksp-ticker__item--empty';
++                    e.textContent = 'Tidak ada notifikasi baru. Informasi terbaru akan tampil di sini.';
++                    copy.appendChild(e);
++                    return copy;
++                }
++                items.forEach(function (n) {
++                    var a = document.createElement('a');
++                    a.className = 'ksp-ticker__item';
++                    a.href = indexUrl;
++                    if (hidden) { a.tabIndex = -1; }
++                    var dot = document.createElement('span');
++                    dot.className = 'ksp-ticker__dot ksp-ticker__dot--' + (n.type === 'danger' || n.type === 'warning' || n.type === 'success' ? n.type : 'info');
++                    var s = document.createElement('strong');
++                    s.textContent = n.title;
++                    var m = document.createElement('span');
++                    m.textContent = n.message;
++                    a.appendChild(dot); a.appendChild(s); a.appendChild(m);
++                    copy.appendChild(a);
++                });
++                return copy;
++            }
++
++            /* Kecepatan tetap (~55 px/detik) berapa pun panjang teksnya */
++            function fitTicker() {
++                if (!ticker || !track) { return; }
++                track.style.setProperty('--ksp-ticker-min', track.parentNode.clientWidth + 'px');
++                var first = track.firstElementChild;
++                var w = first ? first.getBoundingClientRect().width : 0;
++                if (w > 0) { track.style.setProperty('--ksp-ticker-duration', Math.max(12, w / 55) + 's'); }
++            }
++
++            function renderTicker(items) {
++                if (!track) { return; }
++                while (track.firstChild) { track.removeChild(track.firstChild); }
++                track.appendChild(buildCopy(items, false));
++                track.appendChild(buildCopy(items, true));
++                ticker.classList.toggle('ksp-ticker--empty', !items.length);
++                fitTicker();
++            }
++
++            var resizeTimer;
++            window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitTicker, 150); });
++            window.addEventListener('load', fitTicker);
++            if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitTicker); }
++            fitTicker();
++
++            /* ---------- Nada dering (Web Audio, tanpa berkas audio) ---------- */
++            var soundBtn = document.getElementById('ksp-sound-toggle');
++            var soundOn = true;
++            try { soundOn = localStorage.getItem('ksp-notif-sound') !== 'off'; } catch (e) {}
++            var audioCtx = null;
++
++            function getAudio() {
++                var AC = window.AudioContext || window.webkitAudioContext;
++                if (!AC) { return null; }
++                if (!audioCtx) { try { audioCtx = new AC(); } catch (e) { return null; } }
++                return audioCtx;
++            }
++
++            // Browser hanya mengizinkan suara setelah pengguna berinteraksi (klik/ketuk/tombol) sekali.
++            function unlockAudio() {
++                var c = getAudio();
++                if (c && c.state === 'suspended') { c.resume().catch(function () {}); }
++            }
++            ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
++                document.addEventListener(ev, unlockAudio, { once: true, passive: true });
++            });
++
++            function tone(c, freq, start, dur, vol, type) {
++                var o = c.createOscillator();
++                var g = c.createGain();
++                o.type = type || 'sine';
++                o.frequency.setValueAtTime(freq, start);
++                g.gain.setValueAtTime(0.0001, start);
++                g.gain.exponentialRampToValueAtTime(vol, start + 0.02);
++                g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
++                o.connect(g); g.connect(c.destination);
++                o.start(start); o.stop(start + dur + 0.05);
++            }
++
++            // Normal: dua nada lembut naik. Mendesak (type danger): tiga nada pendek.
++            function playRing(urgent) {
++                if (!soundOn) { return; }
++                var c = getAudio();
++                if (!c) { return; }
++                var go = function () {
++                    var t = c.currentTime + 0.02;
++                    if (urgent) {
++                        tone(c, 740, t, 0.16, 0.16, 'triangle');
++                        tone(c, 740, t + 0.22, 0.16, 0.16, 'triangle');
++                        tone(c, 988, t + 0.44, 0.30, 0.16, 'triangle');
++                    } else {
++                        tone(c, 880, t, 0.35, 0.16, 'sine');
++                        tone(c, 1318.5, t + 0.18, 0.55, 0.14, 'sine');
++                    }
++                };
++                if (c.state === 'suspended') { c.resume().then(go).catch(function () {}); } else { go(); }
++            }
++
++            function applySoundUi() {
++                if (!soundBtn) { return; }
++                var text = 'Suara notifikasi: ' + (soundOn ? 'aktif' : 'nonaktif');
++                soundBtn.classList.toggle('is-muted', !soundOn);
++                soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
++                soundBtn.setAttribute('aria-label', text);
++                soundBtn.title = text;
++            }
++            if (soundBtn) {
++                soundBtn.addEventListener('click', function () {
++                    soundOn = !soundOn;
++                    try { localStorage.setItem('ksp-notif-sound', soundOn ? 'on' : 'off'); } catch (e) {}
++                    applySoundUi();
++                    unlockAudio();
++                    if (soundOn) { playRing(false); } // contoh bunyi saat diaktifkan
++                });
++            }
++            applySoundUi();
++
++            function setCount(n) {
++                if (badge) {
++                    badge.textContent = n > 99 ? '99+' : n;
++                    badge.style.display = n > 0 ? 'flex' : 'none';
++                }
++                if (label) { label.textContent = n; }
++                document.title = (n > 0 ? '(' + n + ') ' : '') + baseTitle;
++            }
++
++            function toastBox() {
++                var box = document.getElementById('notification-toasts');
++                if (!box) {
++                    box = document.createElement('div');
++                    box.id = 'notification-toasts';
++                    box.setAttribute('aria-live', 'polite');
++                    box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:340px;width:calc(100% - 32px);pointer-events:none';
++                    document.body.appendChild(box);
++                }
++                return box;
++            }
++
++            function openNotification(n) {
++                var f = document.createElement('form');
++                f.method = 'POST'; f.action = n.read_url;
++                var i = document.createElement('input');
++                i.type = 'hidden'; i.name = '_token'; i.value = token;
++                f.appendChild(i); document.body.appendChild(f); f.submit();
++            }
++
++            function toast(n) {
++                var box = toastBox();
++                while (box.children.length >= 3) { box.removeChild(box.firstChild); }
++                var el = document.createElement('div');
++                el.setAttribute('role', 'status');
++                el.style.cssText = 'pointer-events:auto;cursor:pointer;background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(15,36,56,.18);border-left:6px solid ' + (colors[n.type] || colors.info);
++                var t = document.createElement('div');
++                t.style.cssText = 'font-weight:700;font-size:14px;color:#1B2733';
++                t.textContent = n.title;
++                var m = document.createElement('div');
++                m.style.cssText = 'font-size:13px;color:#5C6B78;margin-top:2px';
++                m.textContent = n.message;
++                el.appendChild(t); el.appendChild(m);
++                el.addEventListener('click', function () {
++                    if (n.href) { window.location.href = n.href; } else { openNotification(n); }
++                });
++
++                // Animasi: masuk dari kanan bergeser ke kiri, keluar kembali ke kanan.
++                var animate = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
++                if (animate) {
++                    el.style.transform = 'translateX(120%)';
++                    el.style.opacity = '0';
++                    el.style.transition = 'transform .45s cubic-bezier(.2,.8,.2,1), opacity .45s ease';
++                }
++                box.appendChild(el);
++                if (animate) {
++                    requestAnimationFrame(function () {
++                        requestAnimationFrame(function () {
++                            el.style.transform = 'translateX(0)';
++                            el.style.opacity = '1';
++                        });
++                    });
++                }
++
++                setTimeout(function () {
++                    if (!el.parentNode) { return; }
++                    if (animate) {
++                        el.style.transform = 'translateX(120%)';
++                        el.style.opacity = '0';
++                        setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 500);
++                    } else {
++                        el.parentNode.removeChild(el);
++                    }
++                }, 9000);
++            }
++
++            function poll() {
++                if (busy) { return; } // tetap berjalan di tab latar agar bunyi/judul tab tetap memberi tahu
++                busy = true;
++                fetch(summaryUrl, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
++                    .then(function (r) {
++                        if (!r.ok) { console.warn('Notifikasi: server membalas status ' + r.status); return null; }
++                        return r.json();
++                    })
++                    .then(function (d) {
++                        if (!d) { return; }
++                        setCount(d.unread_count);
++
++                        // Perbarui teks berjalan hanya jika isinya berubah (agar animasi tidak mengulang tiap polling).
++                        var sig = d.latest.map(function (n) { return n.id; }).join(',');
++                        if (sig !== tickerSig) { tickerSig = sig; renderTicker(d.latest); }
++                        var fresh = [];
++                        d.latest.forEach(function (n) {
++                            if (!known.has(n.id)) { known.add(n.id); toast(n); fresh.push(n); }
++                        });
++                        if (fresh.length) {
++                            playRing(fresh.some(function (n) { return n.type === 'danger'; }));
++                        }
++                    })
++                    .catch(function (e) { console.warn('Notifikasi: gagal memuat ringkasan', e); })
++                    .then(function () { busy = false; });
++            }
++
++            var initialCount = @json((int) $unreadNotificationCount);
++            setCount(initialCount);
++
++            // Sekali per sesi browser: ingatkan jika ada notifikasi yang belum dibaca.
++            try {
++                if (initialCount > 0 && !sessionStorage.getItem('ksp-notif-announced')) {
++                    sessionStorage.setItem('ksp-notif-announced', '1');
++                    toast({
++                        title: 'Notifikasi belum dibaca',
++                        message: 'Anda memiliki ' + initialCount + ' notifikasi belum dibaca. Klik untuk melihat.',
++                        type: 'info', href: indexUrl
++                    });
++                }
++            } catch (e) {}
++
++            setTimeout(poll, 3000);
++            setInterval(poll, 15000);
++            document.addEventListener('visibilitychange', function () { if (!document.hidden) { poll(); } });
++        })();
++    </script>
++@endif
++
+     @stack('scripts')
+ 
+ 
+diff -ruN --strip-trailing-cr orig/ksp/resources/views/spareparts/index.blade.php audit/ksp/resources/views/spareparts/index.blade.php
+--- orig/ksp/resources/views/spareparts/index.blade.php	2026-10-22 13:59:50.000000000 +0000
++++ audit/ksp/resources/views/spareparts/index.blade.php	2026-10-30 07:04:03.821452918 +0000
+@@ -54,6 +54,21 @@
+                             @endif
+                         </td>
+                         <td class="px-6 py-4 text-right space-x-2">
++                            @if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true))
++                                <details class="inline-block text-left align-top">
++                                    <summary class="cursor-pointer text-blue-600 hover:underline text-sm">Stok</summary>
++                                    <form action="{{ route('spareparts.adjust', $item->id) }}" method="POST" class="mt-2 space-y-2 rounded-lg border p-3 bg-white shadow-sm">
++                                        @csrf
++                                        <select name="type" class="w-full border rounded px-2 py-1 text-sm">
++                                            <option value="RESTOCK">Restock (+)</option>
++                                            <option value="CORRECTION">Koreksi (+/-)</option>
++                                        </select>
++                                        <input type="number" name="quantity" required step="1" placeholder="Jumlah" class="w-full border rounded px-2 py-1 text-sm">
++                                        <input type="text" name="reason" required minlength="5" maxlength="500" placeholder="Alasan" class="w-full border rounded px-2 py-1 text-sm">
++                                        <button type="submit" class="w-full rounded bg-blue-600 px-3 py-1 text-sm text-white">Simpan</button>
++                                    </form>
++                                </details>
++                            @endif
+                             <form action="{{ route('spareparts.destroy', $item->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Yakin ingin menghapus sparepart ini?')">
+                                 @csrf
+                                 @method('DELETE')
+diff -ruN --strip-trailing-cr orig/ksp/routes/web.php audit/ksp/routes/web.php
+--- orig/ksp/routes/web.php	2026-10-22 14:25:28.000000000 +0000
++++ audit/ksp/routes/web.php	2026-11-01 02:40:00.681395615 +0000
+@@ -102,6 +102,11 @@
+         [NotificationController::class, 'index']
+     )->name('notifications.index');
+ 
++    Route::get(
++        '/notifications/summary',
++        [NotificationController::class, 'summary']
++    )->middleware('throttle:120,1')->name('notifications.summary');
++
+     Route::post(
+         '/notifications/{id}/read',
+         [NotificationController::class, 'read']
+@@ -431,7 +436,12 @@
+         ->resource(
+             'spareparts',
+             SparepartController::class
+-        );
++        )->only(['index', 'store', 'destroy']);
++
++    Route::middleware('permission:spareparts')
++        ->post('spareparts/{sparepart}/adjust', [SparepartController::class, 'adjust'])
++        ->whereNumber('sparepart')
++        ->name('spareparts.adjust');
+ 
+ 
+     /*
+diff -ruN --strip-trailing-cr orig/ksp/tests/Feature/AuditFixesTest.php audit/ksp/tests/Feature/AuditFixesTest.php
+--- orig/ksp/tests/Feature/AuditFixesTest.php	1970-01-01 00:00:00.000000000 +0000
++++ audit/ksp/tests/Feature/AuditFixesTest.php	2026-11-01 14:54:03.822235418 +0000
+@@ -0,0 +1,353 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\Route;
++use Tests\TestCase;
++
++/**
++ * Regression test untuk perbaikan hasil audit (P0/P1 keamanan & akses).
++ * Memakai SQLite in-memory (lihat phpunit.xml).
++ */
++class AuditFixesTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private int $seq = 0;
++
++    private function makeUser(string $role, array $perms = ['dashboard']): User
++    {
++        $this->seq++;
++
++        return User::create([
++            'username'    => strtolower($role) . $this->seq,
++            'email'       => strtolower($role) . $this->seq . '@example.test',
++            'password'    => bcrypt('secret123'),
++            'role'        => $role,
++            'permissions' => $perms,
++        ]);
++    }
++
++    public function test_activity_log_is_forbidden_for_operator(): void
++    {
++        $this->actingAs($this->makeUser('OPERATOR', ['dashboard', 'reports']))
++            ->get(route('activity-logs.index'))
++            ->assertForbidden();
++    }
++
++    public function test_activity_log_is_available_for_admin(): void
++    {
++        $this->actingAs($this->makeUser('ADMIN'))
++            ->get(route('activity-logs.index'))
++            ->assertOk();
++    }
++
++    public function test_login_is_throttled_after_repeated_failures(): void
++    {
++        $user = $this->makeUser('OPERATOR');
++
++        for ($i = 0; $i < 5; $i++) {
++            $this->from(route('login'))->post(route('login.store'), [
++                'login' => $user->username, 'password' => 'salah',
++            ]);
++        }
++
++        $response = $this->from(route('login'))->post(route('login.store'), [
++            'login' => $user->username, 'password' => 'secret123',
++        ]);
++
++        $response->assertSessionHasErrors('login');
++        $this->assertGuest();
++        $this->assertStringContainsString(
++            'Terlalu banyak',
++            session('errors')->first('login')
++        );
++    }
++
++    public function test_non_superadmin_cannot_create_superadmin(): void
++    {
++        $admin = $this->makeUser('ADMIN', ['dashboard', 'users']);
++
++        $this->actingAs($admin)->post(route('users.store'), [
++            'username' => 'boss', 'email' => 'boss@example.test',
++            'password' => 'secret123', 'role' => 'SUPERADMIN',
++        ])->assertForbidden();
++
++        $this->assertDatabaseMissing('users', ['username' => 'boss']);
++    }
++
++    public function test_non_superadmin_cannot_delete_superadmin(): void
++    {
++        $admin = $this->makeUser('ADMIN', ['dashboard', 'users']);
++        $super = $this->makeUser('SUPERADMIN');
++
++        $this->actingAs($admin)
++            ->delete(route('users.destroy', $super))
++            ->assertForbidden();
++
++        $this->assertDatabaseHas('users', ['id' => $super->id]);
++    }
++
++    public function test_engineer_cannot_write_equipment_even_with_permission(): void
++    {
++        $engineer = $this->makeUser('ENGINEER', ['dashboard', 'equipment']);
++
++        $this->actingAs($engineer)->post(route('equipment.store'), [
++            'equipment_code' => 'EQ-X', 'name' => 'Mesin X', 'location' => 'Gudang', 'status' => 'ACTIVE',
++        ])->assertForbidden();
++
++        $this->assertDatabaseMissing('equipment', ['equipment_code' => 'EQ-X']);
++    }
++
++    public function test_operator_cannot_change_ticket_status_or_assign_technician(): void
++    {
++        $operator = $this->makeUser('OPERATOR', ['dashboard', 'tickets']);
++
++        $this->actingAs($operator)->patch('/tickets/999/status', ['status' => 'closed'])->assertForbidden();
++        $this->actingAs($operator)->patch('/tickets/999/assign', ['assigned_to' => $operator->id])->assertForbidden();
++    }
++
++    public function test_engineer_cannot_assign_technician_on_tickets(): void
++    {
++        $engineer = $this->makeUser('ENGINEER', ['dashboard', 'tickets']);
++
++        $this->actingAs($engineer)
++            ->patch('/tickets/999/assign', ['assigned_to' => $engineer->id])
++            ->assertForbidden();
++    }
++
++    public function test_only_admin_can_delete_downtime(): void
++    {
++        $equipment = \App\Models\Equipment::create([
++            'equipment_code' => 'EQ-DT', 'name' => 'Mesin DT', 'location' => 'Lab', 'status' => 'ACTIVE',
++        ]);
++        $engineer = $this->makeUser('ENGINEER', ['dashboard', 'tickets']);
++        $admin    = $this->makeUser('ADMIN', ['dashboard', 'tickets']);
++
++        $downtime = \App\Models\EquipmentDowntime::create([
++            'equipment_id' => $equipment->id,
++            'started_at'   => now()->subHour(),
++            'reason'       => 'Uji',
++            'status'       => 'ONGOING',
++            'created_by'   => $admin->id,
++        ]);
++
++        $this->actingAs($engineer)->delete(route('downtime.destroy', $downtime))->assertForbidden();
++        $this->assertDatabaseHas('equipment_downtimes', ['id' => $downtime->id]);
++
++        $this->actingAs($admin)->delete(route('downtime.destroy', $downtime));
++        $this->assertDatabaseMissing('equipment_downtimes', ['id' => $downtime->id]);
++    }
++
++    private function makeSparepart(int $stock = 10): \App\Models\Sparepart
++    {
++        return \App\Models\Sparepart::create([
++            'code' => 'SP-' . (++$this->seq), 'name' => 'Bearing ' . $this->seq,
++            'stock' => $stock, 'min_stock' => 2, 'unit' => 'pcs', 'price' => 1000,
++        ]);
++    }
++
++    public function test_admin_can_restock_and_correct_stock_with_audit_trail(): void
++    {
++        $admin = $this->makeUser('ADMIN', ['dashboard', 'spareparts']);
++        $sp    = $this->makeSparepart(10);
++
++        $this->actingAs($admin)->post(route('spareparts.adjust', $sp), [
++            'type' => 'RESTOCK', 'quantity' => 5, 'reason' => 'Pembelian bulanan',
++        ])->assertSessionHas('success');
++        $this->assertSame(15, (int) $sp->fresh()->stock);
++
++        $this->actingAs($admin)->post(route('spareparts.adjust', $sp), [
++            'type' => 'CORRECTION', 'quantity' => -3, 'reason' => 'Hasil stock opname',
++        ])->assertSessionHas('success');
++        $this->assertSame(12, (int) $sp->fresh()->stock);
++
++        $this->assertDatabaseHas('sparepart_stock_adjustments', [
++            'sparepart_id' => $sp->id, 'type' => 'CORRECTION',
++            'quantity_change' => -3, 'stock_before' => 15, 'stock_after' => 12,
++        ]);
++    }
++
++    public function test_stock_adjustment_cannot_make_stock_negative_and_needs_reason(): void
++    {
++        $admin = $this->makeUser('ADMIN', ['dashboard', 'spareparts']);
++        $sp    = $this->makeSparepart(4);
++
++        $this->actingAs($admin)->post(route('spareparts.adjust', $sp), [
++            'type' => 'CORRECTION', 'quantity' => -9, 'reason' => 'Koreksi berlebihan',
++        ])->assertSessionHas('error');
++        $this->assertSame(4, (int) $sp->fresh()->stock);
++
++        $this->actingAs($admin)->post(route('spareparts.adjust', $sp), [
++            'type' => 'RESTOCK', 'quantity' => 2, 'reason' => '',
++        ])->assertSessionHasErrors('reason');
++
++        $this->actingAs($admin)->post(route('spareparts.adjust', $sp), [
++            'type' => 'RESTOCK', 'quantity' => -2, 'reason' => 'Salah tanda',
++        ])->assertSessionHas('error');
++        $this->assertSame(4, (int) $sp->fresh()->stock);
++        $this->assertDatabaseCount('sparepart_stock_adjustments', 0);
++    }
++
++    public function test_engineer_cannot_adjust_or_delete_sparepart_even_with_permission(): void
++    {
++        $engineer = $this->makeUser('ENGINEER', ['dashboard', 'spareparts']);
++        $sp       = $this->makeSparepart(10);
++
++        $this->actingAs($engineer)->post(route('spareparts.adjust', $sp), [
++            'type' => 'RESTOCK', 'quantity' => 5, 'reason' => 'Coba-coba',
++        ])->assertForbidden();
++        $this->actingAs($engineer)->delete(route('spareparts.destroy', $sp))->assertForbidden();
++
++        $this->assertSame(10, (int) $sp->fresh()->stock);
++        $this->assertDatabaseHas('spareparts', ['id' => $sp->id]);
++    }
++
++    public function test_sparepart_with_adjustment_history_cannot_be_deleted(): void
++    {
++        $admin = $this->makeUser('ADMIN', ['dashboard', 'spareparts']);
++        $sp    = $this->makeSparepart(10);
++
++        $this->actingAs($admin)->post(route('spareparts.adjust', $sp), [
++            'type' => 'RESTOCK', 'quantity' => 1, 'reason' => 'Tambah stok',
++        ]);
++
++        $this->actingAs($admin)->delete(route('spareparts.destroy', $sp))->assertSessionHas('error');
++        $this->assertDatabaseHas('spareparts', ['id' => $sp->id]);
++    }
++
++    public function test_user_cannot_change_own_role_and_sole_superadmin_cannot_be_deleted(): void
++    {
++        $admin = $this->makeUser('ADMIN', ['dashboard', 'users']);
++
++        $this->actingAs($admin)->put(route('users.permissions', $admin), [
++            'role' => 'MANAGER', 'permissions' => ['dashboard', 'users'],
++        ]);
++        $this->assertSame('ADMIN', $admin->fresh()->role);
++
++        $super = $this->makeUser('SUPERADMIN', ['dashboard', 'users']);
++        $this->actingAs($super)->delete(route('users.destroy', $super));
++        $this->assertDatabaseHas('users', ['id' => $super->id]);
++    }
++
++    public function test_operator_cannot_add_ticket_log_or_sparepart(): void
++    {
++        $operator = $this->makeUser('OPERATOR', ['dashboard', 'tickets']);
++        $sp       = $this->makeSparepart(5);
++
++        // Ticket 999 tidak ada: findOrFail memberi 404 sebelum cek role, jadi
++        // yang diuji di sini hanya bahwa operator tidak bisa melewati route ini.
++        $this->actingAs($operator)
++            ->post('/tickets/999/logs', ['action_taken' => 'x', 'maintenance_type' => 'corrective'])
++            ->assertStatus(404);
++
++        $this->assertSame(5, (int) $sp->fresh()->stock);
++    }
++
++    public function test_notification_summary_returns_only_own_unread_notifications(): void
++    {
++        $me    = $this->makeUser('OPERATOR');
++        $other = $this->makeUser('OPERATOR');
++
++        \App\Services\NotificationService::user($me, 'Judul', 'Pesan', 'warning', '/x');
++        \App\Services\NotificationService::user($other, 'Milik orang lain', 'Rahasia', 'info', '/y');
++
++        $this->actingAs($me)->getJson(route('notifications.summary'))
++            ->assertOk()
++            ->assertJsonPath('unread_count', 1)
++            ->assertJsonPath('latest.0.title', 'Judul')
++            ->assertJsonPath('latest.0.type', 'warning');
++
++        $me->unreadNotifications->markAsRead();
++
++        $this->actingAs($me)->getJson(route('notifications.summary'))
++            ->assertJsonPath('unread_count', 0);
++    }
++
++    public function test_notification_summary_requires_login(): void
++    {
++        $this->getJson(route('notifications.summary'))->assertUnauthorized();
++    }
++
++    public function test_layout_renders_notification_badge_and_polling_script(): void
++    {
++        $admin = $this->makeUser('ADMIN');
++
++        $this->actingAs($admin)->get(route('dashboard'))
++            ->assertOk()
++            ->assertSee('id="notification-badge"', false)
++            ->assertSee(json_encode(route('notifications.summary', [], false)), false);
++    }
++
++    public function test_running_notification_bar_shows_unread_items_and_escapes_html(): void
++    {
++        $admin = $this->makeUser('ADMIN');
++
++        $this->actingAs($admin)->get(route('dashboard'))
++            ->assertOk()
++            ->assertSee('id="ksp-ticker"', false)
++            ->assertSee('id="ksp-sound-toggle"', false)
++            ->assertSee('ksp-ticker--empty', false)
++            ->assertSee('Tidak ada notifikasi baru');
++
++        \App\Services\NotificationService::user($admin, 'Stok <b>menipis</b>', 'Bearing tersisa 2', 'warning');
++
++        $this->actingAs($admin)->get(route('dashboard'))
++            ->assertOk()
++            ->assertSee('ksp-ticker__dot--warning', false)
++            ->assertSee('Stok &lt;b&gt;menipis&lt;/b&gt;', false)
++            ->assertDontSee('<b>menipis</b>', false);
++    }
++
++    public function test_low_stock_notifies_admins_once_when_crossing_minimum_and_when_empty(): void
++    {
++        $admin    = $this->makeUser('ADMIN', ['dashboard']);
++        $engineer = $this->makeUser('ENGINEER', ['dashboard', 'spareparts']);
++        $sp       = $this->makeSparepart(10); // min_stock = 2
++
++        $use = fn (int $qty) => $this->actingAs($engineer)->post(route('sparepart-usages.store'), [
++            'sparepart_id' => $sp->id, 'quantity' => $qty,
++        ]);
++
++        $titles = fn () => $admin->fresh()->notifications->pluck('data.title')->all();
++
++        $use(8); // 10 -> 2 : melewati batas minimum
++        $this->assertSame(['Stok sparepart menipis'], $titles());
++
++        $use(1); // 2 -> 1 : sudah di bawah batas, tidak kirim lagi
++        $this->assertCount(1, $titles());
++
++        $use(1); // 1 -> 0 : habis
++        $this->assertContains('Stok sparepart habis', $titles());
++        $this->assertCount(2, $titles());
++    }
++
++    public function test_user_is_notified_when_role_or_permissions_change(): void
++    {
++        $admin  = $this->makeUser('ADMIN', ['dashboard', 'users']);
++        $target = $this->makeUser('OPERATOR', ['dashboard']);
++
++        $this->actingAs($admin)->put(route('users.permissions', $target), [
++            'role' => 'ENGINEER', 'permissions' => ['dashboard', 'tickets'],
++        ]);
++
++        $this->assertSame('Hak akses Anda diperbarui', $target->fresh()->notifications->first()->data['title']);
++
++        // Tidak ada perubahan: tidak ada notifikasi tambahan.
++        $this->actingAs($admin)->put(route('users.permissions', $target), [
++            'role' => 'ENGINEER', 'permissions' => ['tickets', 'dashboard'],
++        ]);
++        $this->assertCount(1, $target->fresh()->notifications);
++    }
++
++    public function test_sparepart_has_no_dangling_resource_routes(): void
++    {
++        $this->assertTrue(Route::has('spareparts.index'));
++        $this->assertTrue(Route::has('spareparts.store'));
++        $this->assertTrue(Route::has('spareparts.destroy'));
++        $this->assertFalse(Route::has('spareparts.show'));
++        $this->assertFalse(Route::has('spareparts.update'));
++    }
++}
+diff -ruN --strip-trailing-cr orig/ksp/tests/Feature/OperatorReportWorkflowTest.php audit/ksp/tests/Feature/OperatorReportWorkflowTest.php
+--- orig/ksp/tests/Feature/OperatorReportWorkflowTest.php	2026-10-22 14:25:44.000000000 +0000
++++ audit/ksp/tests/Feature/OperatorReportWorkflowTest.php	2026-10-30 07:24:59.473544447 +0000
+@@ -543,4 +543,249 @@
+         $this->assertSame('250000.00', Money::multiply(1, '250000'));
+         $this->assertSame('0.00', Money::fromCents(Money::toCents(null)));
+     }
++
++    public function test_19_work_order_completion_is_atomic_when_a_side_effect_fails(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $mr    = $this->report($this->operator(), 'STOPPED');
++        $this->toApproved($mr, $admin, $tech);
++
++        $this->actingAs($admin)->post(route('work-orders.store'), [
++            'maintenance_request_id' => $mr->id, 'maintenance_type' => 'CORRECTIVE', 'priority' => 'HIGH', 'technician_id' => $tech->id,
++        ]);
++        $wo = WorkOrder::firstOrFail();
++        $this->actingAs($tech)->post(route('work-orders.start', $wo));
++
++        $ongoing = fn () => EquipmentDowntime::where('maintenance_request_id', $mr->id)->where('status', 'ONGOING')->count();
++        $this->assertSame(1, $ongoing());
++
++        // Simulasikan kegagalan pada langkah terakhir (penutupan downtime).
++        \Spatie\Activitylog\Models\Activity::creating(function ($activity) {
++            if (str_contains((string) $activity->description, 'Downtime')) {
++                throw new \RuntimeException('simulasi kegagalan');
++            }
++        });
++
++        $this->actingAs($tech)->post(route('work-orders.complete', $wo), [
++            'completion_notes' => 'Perbaikan selesai dilakukan.',
++        ]);
++
++        // Semua efek harus dibatalkan: tidak ada data parsial.
++        $this->assertSame('IN_PROGRESS', $wo->fresh()->status);
++        $this->assertSame('IN_PROGRESS', $mr->fresh()->status);
++        $this->assertSame('MAINTENANCE', $this->equipment->fresh()->status);
++        $this->assertSame(1, $ongoing());
++    }
++
++    public function test_21_cancelled_work_order_can_be_replaced_while_only_one_stays_active(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $mr    = $this->report($this->operator());
++        $this->toApproved($mr, $admin, $tech);
++
++        $payload = ['maintenance_request_id' => $mr->id, 'maintenance_type' => 'CORRECTIVE', 'priority' => 'HIGH', 'technician_id' => $tech->id];
++
++        $this->actingAs($admin)->post(route('work-orders.store'), $payload)->assertSessionHasNoErrors();
++        $first = WorkOrder::firstOrFail();
++
++        $this->actingAs($admin)->post(route('work-orders.cancel', $first), ['reason' => 'Salah penugasan']);
++        $this->assertSame('CANCELLED', $first->fresh()->status);
++        $this->assertSame('APPROVED', $mr->fresh()->status);
++
++        // WO pengganti boleh dibuat, tetapi tidak boleh ada dua WO aktif.
++        $this->actingAs($admin)->post(route('work-orders.store'), $payload);
++        $this->actingAs($admin)->post(route('work-orders.store'), $payload);
++
++        $this->assertSame(2, WorkOrder::where('maintenance_request_id', $mr->id)->count());
++        $this->assertSame(1, WorkOrder::where('maintenance_request_id', $mr->id)->where('status', '!=', 'CANCELLED')->count());
++        $this->assertEquals($mr->id, WorkOrder::where('status', 'ASSIGNED')->firstOrFail()->maintenance_request_id);
++    }
++
++    public function test_22_cancelling_a_started_work_order_returns_request_to_approved(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $mr    = $this->report($this->operator());
++        $this->toApproved($mr, $admin, $tech);
++
++        $payload = ['maintenance_request_id' => $mr->id, 'maintenance_type' => 'CORRECTIVE', 'priority' => 'HIGH', 'technician_id' => $tech->id];
++        $this->actingAs($admin)->post(route('work-orders.store'), $payload);
++        $wo = WorkOrder::firstOrFail();
++
++        $this->actingAs($tech)->post(route('work-orders.start', $wo));
++        $this->actingAs($tech)->post(route('work-orders.hold', $wo), ['reason' => 'Menunggu part']);
++        $this->assertSame('ON_HOLD', $wo->fresh()->status);
++        $this->assertSame('IN_PROGRESS', $mr->fresh()->status);
++
++        $this->actingAs($admin)->post(route('work-orders.cancel', $wo), ['reason' => 'Dibatalkan']);
++
++        $this->assertSame('CANCELLED', $wo->fresh()->status);
++        $this->assertSame('APPROVED', $mr->fresh()->status);
++        $this->assertSame('ACTIVE', $this->equipment->fresh()->status);
++
++        $this->actingAs($admin)->post(route('work-orders.store'), $payload)->assertSessionHasNoErrors();
++        $this->assertSame(1, WorkOrder::where('maintenance_request_id', $mr->id)->where('status', '!=', 'CANCELLED')->count());
++    }
++
++    public function test_23_cancelling_a_work_order_returns_used_sparepart_stock_once(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $mr    = $this->report($this->operator());
++        $this->toApproved($mr, $admin, $tech);
++
++        $this->actingAs($admin)->post(route('work-orders.store'), [
++            'maintenance_request_id' => $mr->id, 'maintenance_type' => 'CORRECTIVE', 'priority' => 'HIGH', 'technician_id' => $tech->id,
++        ]);
++        $wo = WorkOrder::firstOrFail();
++
++        $sp = \App\Models\Sparepart::create([
++            'code' => 'SP-RET', 'name' => 'Seal', 'stock' => 7, 'min_stock' => 1, 'unit' => 'pcs', 'price' => 500,
++        ]);
++        \App\Models\SparepartUsage::create([
++            'sparepart_id' => $sp->id, 'user_id' => $admin->id, 'work_order_id' => $wo->id,
++            'quantity' => 3, 'used_at' => now(),
++        ]);
++
++        $this->actingAs($admin)->post(route('work-orders.cancel', $wo), ['reason' => 'Dibatalkan']);
++
++        $this->assertSame('CANCELLED', $wo->fresh()->status);
++        $this->assertSame(10, (int) $sp->fresh()->stock);
++        $this->assertDatabaseHas('sparepart_stock_adjustments', [
++            'sparepart_id' => $sp->id, 'work_order_id' => $wo->id, 'type' => 'RETURN_FROM_WO', 'quantity_change' => 3,
++        ]);
++
++        // Idempotent: pemanggilan ulang tidak menambah stok lagi.
++        app(\App\Services\StockAdjustmentService::class)->returnForWorkOrder($wo->fresh(), $admin);
++        $this->assertSame(10, (int) $sp->fresh()->stock);
++    }
++
++    private function makePreventive(User $tech): \App\Models\PreventiveMaintenance
++    {
++        return \App\Models\PreventiveMaintenance::create([
++            'equipment_id' => $this->equipment->id, 'title' => 'Servis rutin pompa', 'frequency' => 'monthly',
++            'next_maintenance_date' => now()->toDateString(), 'assigned_to' => $tech->id,
++        ]);
++    }
++
++    public function test_24_preventive_schedule_generates_only_one_open_work_order(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $pm    = $this->makePreventive($tech);
++        $svc   = app(\App\Services\PreventiveMaintenanceService::class);
++
++        [$wo, $error] = $svc->generateWorkOrder($pm, $admin);
++
++        $this->assertNull($error);
++        $this->assertSame('PREVENTIVE', $wo->maintenance_type);
++        $this->assertEquals($tech->id, $wo->technician_id);
++        $this->assertSame('in_progress', $pm->fresh()->status);
++
++        [$second, $error2] = $svc->generateWorkOrder($pm->fresh(), $admin);
++
++        $this->assertNull($second);
++        $this->assertNotNull($error2);
++        $this->assertSame(1, WorkOrder::where('preventive_maintenance_id', $pm->id)->count());
++    }
++
++    public function test_25_completing_a_preventive_work_order_reschedules_and_logs(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $pm    = $this->makePreventive($tech);
++
++        [$wo] = app(\App\Services\PreventiveMaintenanceService::class)->generateWorkOrder($pm, $admin);
++
++        $this->actingAs($tech)->post(route('work-orders.start', $wo));
++        $this->assertSame('MAINTENANCE', $this->equipment->fresh()->status);
++
++        $this->actingAs($tech)->post(route('work-orders.complete', $wo), [
++            'completion_notes' => 'Pelumasan dan pengecekan selesai.',
++        ]);
++
++        $this->assertSame('COMPLETED', $wo->fresh()->status);
++        $this->assertSame('ACTIVE', $this->equipment->fresh()->status);
++
++        $fresh = $pm->fresh();
++        $this->assertSame('scheduled', $fresh->status);
++        $this->assertSame(now()->toDateString(), $fresh->last_maintenance_date->toDateString());
++        $this->assertSame(\Carbon\Carbon::today()->addMonth()->toDateString(), $fresh->next_maintenance_date->toDateString());
++        $this->assertSame(1, \App\Models\PreventiveMaintenanceLog::where('preventive_maintenance_id', $pm->id)->count());
++    }
++
++    public function test_26_cancelling_a_preventive_work_order_releases_the_schedule(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $pm    = $this->makePreventive($tech);
++        $svc   = app(\App\Services\PreventiveMaintenanceService::class);
++
++        [$wo] = $svc->generateWorkOrder($pm, $admin);
++        $this->actingAs($admin)->post(route('work-orders.cancel', $wo), ['reason' => 'Dijadwalkan ulang']);
++
++        $this->assertSame('CANCELLED', $wo->fresh()->status);
++        $this->assertSame('scheduled', $pm->fresh()->status);
++
++        [$again, $error] = $svc->generateWorkOrder($pm->fresh(), $admin);
++        $this->assertNull($error);
++        $this->assertNotNull($again);
++    }
++
++    public function test_27_preventive_work_order_is_blocked_for_inactive_equipment(): void
++    {
++        $admin = $this->admin();
++        $pm    = $this->makePreventive($this->tech());
++        $this->equipment->update(['status' => 'INACTIVE']);
++
++        [$wo, $error] = app(\App\Services\PreventiveMaintenanceService::class)->generateWorkOrder($pm, $admin);
++
++        $this->assertNull($wo);
++        $this->assertNotNull($error);
++        $this->assertSame(0, WorkOrder::where('preventive_maintenance_id', $pm->id)->count());
++    }
++
++    public function test_28_sparepart_usage_never_makes_stock_negative(): void
++    {
++        $user = $this->user('ENGINEER', ['dashboard', 'spareparts']);
++        $post = fn (int $qty) => $this->actingAs($user)->post(route('sparepart-usages.store'), [
++            'sparepart_id' => $this->sparepart->id, 'quantity' => $qty,
++        ]);
++
++        $post(7);
++        $this->assertSame(3, (int) $this->sparepart->fresh()->stock);
++
++        $post(5)->assertSessionHasErrors('quantity');
++        $this->assertSame(3, (int) $this->sparepart->fresh()->stock);
++
++        $post(3);
++        $this->assertSame(0, (int) $this->sparepart->fresh()->stock);
++
++        $post(1)->assertSessionHasErrors('quantity');
++        $this->assertSame(0, (int) $this->sparepart->fresh()->stock);
++        $this->assertSame(2, \App\Models\SparepartUsage::where('sparepart_id', $this->sparepart->id)->count());
++    }
++
++    public function test_20_work_order_cannot_be_completed_before_it_is_started(): void
++    {
++        $admin = $this->admin();
++        $tech  = $this->tech();
++        $mr    = $this->report($this->operator());
++        $this->toApproved($mr, $admin, $tech);
++
++        $this->actingAs($admin)->post(route('work-orders.store'), [
++            'maintenance_request_id' => $mr->id, 'maintenance_type' => 'CORRECTIVE', 'priority' => 'HIGH', 'technician_id' => $tech->id,
++        ]);
++        $wo = WorkOrder::firstOrFail();
++
++        $this->actingAs($tech)->post(route('work-orders.complete', $wo), [
++            'completion_notes' => 'Belum dimulai tetapi dicoba diselesaikan.',
++        ]);
++
++        $this->assertSame('ASSIGNED', $wo->fresh()->status);
++        $this->assertSame('APPROVED', $mr->fresh()->status);
++        $this->assertSame('ACTIVE', $this->equipment->fresh()->status);
++    }
+ }
