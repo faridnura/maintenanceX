@@ -8,72 +8,40 @@ use App\Models\WorkOrder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class EquipmentController extends Controller
 {
-    
-    
-    private function filteredEquipmentQuery(Request $request)
+    /**
+     * Menampilkan daftar equipment.
+     */
+    public function index(Request $request)
     {
-        return Equipment::query()
+        $equipment = Equipment::query()
             ->when($request->filled('q'), function ($query) use ($request) {
                 $term = '%' . $request->q . '%';
-    
+
                 $query->where(function ($w) use ($term) {
                     $w->where('equipment_code', 'like', $term)
                         ->orWhere('name', 'like', $term)
                         ->orWhere('specification', 'like', $term)
-                        ->orWhere('location', 'like', $term);
+                        ->orWhere('location', 'like', $term)
+                        ->orWhere('division', 'like', $term)
+                        ->orWhere('floor', 'like', $term);
                 });
             })
-            ->when($request->filled('group'), function ($query) use ($request) {
-                $query->where('asset_group', $request->group);
-            })
-            ->when($request->filled('category'), function ($query) use ($request) {
-                $query->where('category', $request->category);
-            })
-            ->when($request->filled('division'), function ($query) use ($request) {
-                $query->where('division', $request->division);
-            })
-            ->when($request->filled('floor'), function ($query) use ($request) {
-                $query->where('floor', $request->floor);
-            })
-            ->orderBy('equipment_code');
-    }
-
-    /**
-     * Menampilkan daftar equipment.
-     */
-   
-    public function index(Request $request)
-    {
-        $equipment = $this->filteredEquipmentQuery($request)
+            ->when($request->filled('group'), fn ($query) => $query->where('asset_group', $request->group))
+            ->when($request->filled('category'), fn ($query) => $query->where('category', $request->category))
+            ->when($request->filled('division'), fn ($query) => $query->where('division', $request->division))
+            ->when($request->filled('floor'), fn ($query) => $query->where('floor', $request->floor))
+            ->orderBy('equipment_code')
             ->paginate(25)
             ->withQueryString();
-    
+
         return view('equipment.index', [
             'equipment' => $equipment,
             'divisions' => $this->distinctValues('division'),
-            'floors' => $this->distinctValues('floor'),
+            'floors'    => $this->distinctValues('floor'),
         ]);
-    }
-
-    
-    public function exportPdf(Request $request)
-    {
-        $equipment = $this->filteredEquipmentQuery($request)->get();
-    
-        $pdf = Pdf::loadView('equipment.pdf', [
-            'equipment' => $equipment,
-            'search' => $request->q,
-            'group' => $request->group,
-            'printedAt' => now(),
-        ])->setPaper('a4', 'landscape');
-    
-        return $pdf->download(
-            'daftar-equipment-' . now()->format('Ymd-His') . '.pdf'
-        );
     }
 
     /**
@@ -310,20 +278,15 @@ class EquipmentController extends Controller
      * QR Code berisi URL menuju halaman
      * detail equipment.
      */
-   public function qr(Equipment $equipment)
+    public function qr(Equipment $equipment)
     {
         $url = route('equipment.show', $equipment);
-    
-        $svg = QrCode::format('svg')
+
+        return QrCode::format('svg')
             ->size(400)
             ->margin(2)
             ->errorCorrection('H')
             ->generate($url);
-    
-        return response($svg, 200, [
-            'Content-Type' => 'image/svg+xml',
-            'Cache-Control' => 'private, max-age=3600',
-        ]);
     }
 
     /**

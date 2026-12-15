@@ -231,9 +231,12 @@ class MaintenanceRequestController extends Controller
 
             $from = $fresh->status;
 
+            // Batas biaya (Pengaturan Alur): kerusakan kecil cukup disetujui Supervisor.
             $to = $action === 'reject'
                 ? 'REJECTED'
-                : ($from === 'PENDING_SUPERVISOR' ? 'PENDING_MANAGER' : 'APPROVED');
+                : ($from === 'PENDING_SUPERVISOR'
+                    ? (\App\Services\ApprovalRoute::levelFor($fresh) === \App\Services\ApprovalRoute::MANAGER ? 'PENDING_MANAGER' : 'APPROVED')
+                    : 'APPROVED');
 
             abort_unless(\App\Services\MaintenanceWorkflow::canTransition($from, $to), 422);
 
@@ -247,7 +250,9 @@ class MaintenanceRequestController extends Controller
                 'to_status'              => $to,
                 'event'                  => $action === 'reject'
                     ? 'rejected'
-                    : ($to === 'APPROVED' ? 'approved' : 'approved_supervisor'),
+                    : ($to === 'APPROVED'
+                        ? ($from === 'PENDING_SUPERVISOR' ? 'approved_supervisor_final' : 'approved')
+                        : 'approved_supervisor'),
                 'note'                   => $note,
             ]);
 

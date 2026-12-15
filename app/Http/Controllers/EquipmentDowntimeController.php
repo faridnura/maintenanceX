@@ -30,6 +30,14 @@ class EquipmentDowntimeController extends Controller
         return in_array($this->role(), self::MANAGER_ROLES, true);
     }
 
+    /**
+     * Direktur hanya melihat: tidak boleh membuat, mengubah, atau menyelesaikan downtime.
+     */
+    private function denyViewer(): void
+    {
+        abort_if($this->role() === 'DIRECTOR', 403, 'Direktur hanya dapat melihat data downtime.');
+    }
+
     private function isOperator(): bool
     {
         return $this->role() === 'OPERATOR';
@@ -82,6 +90,8 @@ class EquipmentDowntimeController extends Controller
      */
     public function create()
     {
+        $this->denyViewer();
+
         return view('downtime.create', [
             'equipments'  => Equipment::orderBy('name')->get(),
             'technicians' => $this->technicians(),
@@ -93,6 +103,8 @@ class EquipmentDowntimeController extends Controller
      */
     public function store(Request $request)
     {
+        $this->denyViewer();
+
         $validated = $request->validate([
             'equipment_id' => ['required', 'exists:equipment,id'],
             'started_at'   => ['required', 'date'],
@@ -189,6 +201,7 @@ class EquipmentDowntimeController extends Controller
      */
     public function edit(EquipmentDowntime $downtime)
     {
+        $this->denyViewer();
         $this->authorizeAccess($downtime);
 
         $downtime->load(['equipment', 'creator']);
@@ -204,6 +217,7 @@ class EquipmentDowntimeController extends Controller
      */
     public function update(Request $request, EquipmentDowntime $downtime)
     {
+        $this->denyViewer();
         $this->authorizeAccess($downtime);
 
         $validated = $request->validate([
@@ -340,6 +354,7 @@ class EquipmentDowntimeController extends Controller
      */
     public function complete(EquipmentDowntime $downtime)
     {
+        $this->denyViewer();
         $this->authorizeAccess($downtime);
 
         $done = DB::transaction(function () use ($downtime) {

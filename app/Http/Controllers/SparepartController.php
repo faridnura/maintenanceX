@@ -10,9 +10,17 @@ use Illuminate\Http\Request;
 
 class SparepartController extends Controller
 {
-   public function index()
+    public function index(Request $request)
     {
-        $spareparts = Sparepart::latest()->paginate(10);
+        $spareparts = Sparepart::query()
+            ->when($request->filled('q'), function ($query) use ($request) {
+                $term = '%' . $request->q . '%';
+                $query->where(fn ($w) => $w->where('code', 'like', $term)->orWhere('name', 'like', $term));
+            })
+            ->when($request->filled('criticality'), fn ($query) => $query->where('criticality', $request->criticality))
+            ->orderBy('code')
+            ->paginate(25)
+            ->withQueryString();
         return view('spareparts.index', compact('spareparts'));
     }
 
@@ -24,6 +32,7 @@ class SparepartController extends Controller
             'code'        => 'required|string|max:100|unique:spareparts,code',
             'name'        => 'required|string|max:255',
             'category'    => 'nullable|string|max:255',
+            'criticality' => 'nullable|in:CRITICAL,MAJOR,MINOR',
             'stock'       => 'required|integer|min:0',
             'min_stock'   => 'required|integer|min:0',
             'unit'        => 'required|string|max:50',

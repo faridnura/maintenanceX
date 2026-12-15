@@ -494,11 +494,6 @@ Route::middleware('auth')->group(function () {
             '/equipment',
             [EquipmentController::class, 'index']
         )->name('equipment.index');
-        
-        
-        Route::get('/equipment/export/pdf', [EquipmentController::class, 'exportPdf'])
-            ->name('equipment.export.pdf');
-
 
         // Harus sebelum /equipment/{equipment}
         Route::get('/equipment/lokasi', [EquipmentController::class, 'locations'])->name('equipment.locations');
