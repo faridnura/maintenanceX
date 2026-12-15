@@ -495,6 +495,8 @@ Route::middleware('auth')->group(function () {
             [EquipmentController::class, 'index']
         )->name('equipment.index');
 
+        Route::get('/equipment/export/pdf', [EquipmentController::class, 'exportPdf'])->name('equipment.export.pdf');
+
         // Harus sebelum /equipment/{equipment}
         Route::get('/equipment/lokasi', [EquipmentController::class, 'locations'])->name('equipment.locations');
         Route::put('/equipment/lokasi', [EquipmentController::class, 'updateLocations'])->name('equipment.locations.update');
@@ -529,6 +531,12 @@ Route::middleware('auth')->group(function () {
             '/equipment/{equipment}/qr',
             [EquipmentController::class, 'qr']
         )->name('equipment.qr');
+
+        Route::post('/equipment/{equipment}/photo', [EquipmentController::class, 'uploadPhoto'])->name('equipment.photo.upload');
+        Route::delete('/equipment/{equipment}/photo', [EquipmentController::class, 'deletePhoto'])->name('equipment.photo.delete');
+        Route::post('/equipment/{equipment}/documents', [EquipmentController::class, 'uploadDocument'])->name('equipment.documents.upload');
+        Route::get('/equipment/{equipment}/documents/{document}/download', [EquipmentController::class, 'downloadDocument'])->name('equipment.documents.download');
+        Route::delete('/equipment/{equipment}/documents/{document}', [EquipmentController::class, 'deleteDocument'])->name('equipment.documents.delete');
 
 
         /*

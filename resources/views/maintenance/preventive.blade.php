@@ -59,6 +59,61 @@
         @endforeach
     </div>
 
+    {{-- Kalender Preventive Maintenance --}}
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-5 border-b border-slate-100">
+            <div>
+                <h3 class="font-bold text-slate-900">Kalender Preventive Maintenance</h3>
+                <p class="text-xs text-slate-500 mt-1">Pilih jadwal pada tanggal untuk membuka detail preventive.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('maintenance.preventive.index', array_merge(request()->except('month', 'page'), ['month' => $calendarMonth->copy()->subMonth()->format('Y-m')])) }}"
+                   class="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700" aria-label="Bulan sebelumnya">&#8249;</a>
+                <span class="min-w-[145px] text-center font-semibold text-sm text-slate-800">{{ $calendarMonth->locale('id')->translatedFormat('F Y') }}</span>
+                <a href="{{ route('maintenance.preventive.index', array_merge(request()->except('month', 'page'), ['month' => $calendarMonth->copy()->addMonth()->format('Y-m')])) }}"
+                   class="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700" aria-label="Bulan berikutnya">&#8250;</a>
+                <a href="{{ route('maintenance.preventive.index', array_merge(request()->except('month', 'page'), ['month' => today()->format('Y-m')])) }}"
+                   class="ml-1 px-3 h-9 inline-flex items-center rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">Hari ini</a>
+            </div>
+        </div>
+        <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-100">
+            @foreach(['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as $weekday)
+                <div class="py-2.5 text-center text-[11px] font-bold uppercase tracking-wide text-slate-500">{{ $weekday }}</div>
+            @endforeach
+        </div>
+        <div class="divide-y divide-slate-100">
+            @foreach($calendarWeeks as $week)
+                <div class="grid grid-cols-7 divide-x divide-slate-100">
+                    @foreach($week as $cell)
+                        <div class="min-h-[112px] sm:min-h-[130px] p-1.5 sm:p-2 {{ $cell['in_month'] ? 'bg-white' : 'bg-slate-50/70' }}">
+                            <div class="flex justify-end">
+                                <span class="w-6 h-6 inline-flex items-center justify-center rounded-full text-[11px] font-semibold {{ $cell['date']->isToday() ? 'bg-blue-600 text-white' : ($cell['in_month'] ? 'text-slate-700' : 'text-slate-300') }}">{{ $cell['date']->format('j') }}</span>
+                            </div>
+                            <div class="mt-1 space-y-1">
+                                @foreach($cell['items'] as $calendarItem)
+                                    <a href="{{ route('maintenance.preventive.show', $calendarItem) }}"
+                                       title="{{ $calendarItem->title }} - {{ $calendarItem->equipment->name ?? 'Peralatan' }}"
+                                       class="block rounded-md px-1.5 py-1 text-[10px] sm:text-[11px] leading-tight font-semibold truncate {{ $calendarItem->due_state === 'overdue' ? 'bg-rose-50 text-rose-700' : ($calendarItem->status === 'in_progress' ? 'bg-indigo-50 text-indigo-700' : 'bg-blue-50 text-blue-700') }}">
+                                        {{ $calendarItem->equipment->name ?? 'Peralatan' }}
+                                        <span class="block font-normal opacity-80 truncate">{{ $calendarItem->title }}</span>
+                                    </a>
+                                @endforeach
+                                @if($cell['items']->isEmpty() && $cell['in_month'])
+                                    <span class="block text-[10px] text-slate-300 px-1.5">-</span>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endforeach
+        </div>
+        <div class="flex flex-wrap gap-4 px-4 py-3 border-t border-slate-100 text-[11px] text-slate-500">
+            <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-blue-200"></i> Terjadwal</span>
+            <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-rose-200"></i> Terlambat</span>
+            <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-indigo-200"></i> Sedang dikerjakan</span>
+        </div>
+    </section>
+
     {{-- Filter --}}
     <form method="GET" action="{{ route('maintenance.preventive.index') }}"
           class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px_auto] gap-3">

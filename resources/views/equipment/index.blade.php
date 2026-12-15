@@ -23,6 +23,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 shrink-0">
+    <a href="{{ route('equipment.export.pdf', request()->query()) }}" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl transition">Export PDF</a>
     <a href="{{ route('equipment.locations') }}" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold rounded-xl transition flex items-center justify-center">Lokasi Peralatan</a>
     <button
         type="button"
@@ -141,7 +142,7 @@
 
                     @endphp
 
-                    <tr class="hover:bg-slate-50/80 transition">
+                    <tr class="hover:bg-blue-50/60 transition cursor-pointer" onclick="if (!event.target.closest('a,button,form,input,select')) window.location.href = this.dataset.href" data-href="{{ route('equipment.show', $e) }}" title="Klik untuk melihat detail peralatan">
 
                         {{-- Equipment Code --}}
                         <td class="py-4 px-5 font-mono font-bold text-slate-900">
@@ -150,7 +151,22 @@
 
                         {{-- Equipment Name --}}
                         <td class="py-4 px-5 font-semibold text-slate-800">
-                            {{ $e->name }}
+                            <div class="relative inline-flex items-center gap-3 equipment-preview-trigger"
+                                 data-name="{{ $e->name }}" data-code="{{ $e->equipment_code }}"
+                                 data-location="{{ $e->full_location ?: '-' }}"
+                                 data-photo="{{ $e->photo_path ? asset('storage/' . $e->photo_path) : '' }}"
+                                 data-qr="{{ route('equipment.qr', $e) }}">
+                            @if($e->photo_path)
+                                <img src="{{ asset('storage/' . $e->photo_path) }}" alt="Foto {{ $e->name }}" class="w-12 h-12 rounded-xl object-cover border border-slate-200">
+                            @else
+                                <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">IMG</div>
+                            @endif
+                            <div>
+                            <a href="{{ route('equipment.show', $e) }}"
+                               class="text-slate-800 hover:text-blue-700 hover:underline underline-offset-4 transition"
+                               title="Lihat detail {{ $e->name }}">
+                                {{ $e->name }}
+                            </a>
                             @if($e->asset_group || $e->category || $e->specification)
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
                                     @if($e->asset_group)
@@ -164,6 +180,8 @@
                                     @endif
                                 </div>
                             @endif
+                            </div>
+                            </div>
                         </td>
 
                         {{-- Location --}}
@@ -297,6 +315,47 @@
 </div>
 
 </div>
+
+<div id="equipmentHoverPreview" class="hidden fixed z-[100] w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
+    <div class="flex gap-3 items-center">
+        <img id="equipmentPreviewPhoto" class="hidden w-16 h-16 rounded-xl object-cover border border-slate-100" alt="Foto peralatan">
+        <div class="min-w-0"><p id="equipmentPreviewName" class="font-bold text-slate-900"></p><p id="equipmentPreviewCode" class="text-xs text-slate-500 font-mono"></p><p id="equipmentPreviewLocation" class="text-xs text-slate-500 mt-1"></p></div>
+    </div>
+    <div class="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-slate-100">
+        <div><p class="text-xs font-semibold text-slate-700">QR Code Peralatan</p><p class="text-[10px] text-slate-400">Scan untuk membuka detail</p></div>
+        <img id="equipmentPreviewQr" class="w-20 h-20" alt="QR Code peralatan">
+    </div>
+</div>
+<script>
+(() => {
+    const preview = document.getElementById('equipmentHoverPreview');
+    if (!preview) return;
+    const photo = document.getElementById('equipmentPreviewPhoto');
+    const qr = document.getElementById('equipmentPreviewQr');
+    let active = null;
+    const hide = () => { preview.classList.add('hidden'); active = null; };
+    document.querySelectorAll('.equipment-preview-trigger').forEach((trigger) => {
+        trigger.addEventListener('mouseenter', () => {
+            active = trigger;
+            document.getElementById('equipmentPreviewName').textContent = trigger.dataset.name || '';
+            document.getElementById('equipmentPreviewCode').textContent = trigger.dataset.code || '';
+            document.getElementById('equipmentPreviewLocation').textContent = trigger.dataset.location || '-';
+            if (trigger.dataset.photo) { photo.src = trigger.dataset.photo; photo.classList.remove('hidden'); }
+            else { photo.removeAttribute('src'); photo.classList.add('hidden'); }
+            qr.src = trigger.dataset.qr;
+            preview.classList.remove('hidden');
+        });
+        trigger.addEventListener('mouseleave', hide);
+        trigger.addEventListener('mousemove', (event) => {
+            const left = Math.min(event.clientX + 18, window.innerWidth - 340);
+            const top = Math.min(event.clientY + 18, window.innerHeight - 230);
+            preview.style.left = Math.max(8, left) + 'px';
+            preview.style.top = Math.max(8, top) + 'px';
+        });
+    });
+    preview.addEventListener('mouseleave', hide);
+})();
+</script>
 
 {{-- Add Equipment Modal --}}
 

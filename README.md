@@ -29,3 +29,24 @@ Jadwal Preventive Maintenance berjalan lewat scheduler Laravel; di server jalank
 ## Catatan
 - Jika database lama sudah memiliki tabel yang sama, migration tidak menghapus data, tetapi tetap backup sebelum migrate.
 - Migration `2026_09_07_095900_create_preventive_maintenances_table` sebenarnya menambah kolom `next_maintenance` (tidak dipakai) dan `2026_09_16_073730_*` kosong. Keduanya dibiarkan agar riwayat migrasi database yang sudah berjalan tetap konsisten.
+
+## Pembaruan Equipment: Foto WebP, QR Popup, dan Dokumen PDF
+
+Pembaruan ini menambahkan:
+
+- Popup informasi peralatan dan QR Code saat kursor diarahkan ke nama/foto peralatan pada daftar Equipment.
+- Foto profil peralatan. File JPG/PNG/WebP yang diunggah dikonversi dan disimpan sebagai WebP.
+- Pengelolaan foto (upload/ganti/hapus) dari halaman detail peralatan.
+- Export daftar Equipment ke PDF dengan mengikuti filter pencarian yang aktif.
+- Upload, arsip, unduh, dan hapus dokumen PDF pada halaman detail peralatan.
+- Fitur Equipment, QR Code detail, dan Preventive Maintenance yang sudah ada tetap dipertahankan.
+
+### Langkah setelah pembaruan
+
+1. Jalankan migration: `php artisan migrate`.
+2. Buat symbolic link storage jika belum ada: `php artisan storage:link`.
+3. Pastikan ekstensi PHP `fileinfo` dan salah satu dari `gd` (dengan dukungan `imagewebp`) atau `imagick` aktif untuk konversi foto WebP.
+4. Login dengan akun Admin/Superadmin untuk mengelola foto dan dokumen. Pengguna dengan izin melihat Equipment tetap dapat melihat foto, QR, dan mengunduh dokumen.
+5. Buka menu Equipment. Tombol **Export PDF** tersedia di bagian atas daftar; pengelolaan foto dan dokumen tersedia pada halaman detail masing-masing peralatan.
+
+Dokumen PDF disimpan pada disk lokal privat aplikasi, sedangkan foto WebP disimpan pada disk `public`.
