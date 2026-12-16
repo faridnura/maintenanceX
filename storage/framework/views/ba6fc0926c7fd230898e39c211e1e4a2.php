@@ -157,8 +157,11 @@
                             <div class="relative inline-flex items-center gap-3 equipment-preview-trigger"
                                  data-name="<?php echo e($e->name); ?>" data-code="<?php echo e($e->equipment_code); ?>"
                                  data-location="<?php echo e($e->full_location ?: '-'); ?>"
+<<<<<<< HEAD
                                  data-responsible="<?php echo e($e->responsible_person ?: 'Belum ditentukan'); ?>"
                                  data-specification="<?php echo e($e->specification ?: '-'); ?>"
+=======
+>>>>>>> origin/main
                                  data-photo="<?php echo e($e->photo_path ? asset('storage/' . $e->photo_path) : ''); ?>"
                                  data-qr="<?php echo e(route('equipment.qr', $e)); ?>">
                             <?php if($e->photo_path): ?>
@@ -188,12 +191,15 @@
                             <?php endif; ?>
                             </div>
                             </div>
+<<<<<<< HEAD
                         </td>
 
                         
                         <td class="py-4 px-5 text-slate-600 whitespace-nowrap">
                             <?php echo e($e->responsible_person ?: '-'); ?>
 
+=======
+>>>>>>> origin/main
                         </td>
 
                         
@@ -336,6 +342,7 @@
 
 </div>
 
+<<<<<<< HEAD
 <div id="equipmentHoverPreview" class="hidden fixed z-[100] w-[340px] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
     <div class="flex items-start gap-3">
         <img id="equipmentPreviewPhoto" class="hidden w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0" alt="Foto peralatan">
@@ -357,6 +364,16 @@
             <p id="equipmentPreviewSpecification" class="text-[11px] text-slate-500 mt-2"></p>
         </div>
         <img id="equipmentPreviewQr" class="w-24 h-24 shrink-0" alt="QR Code peralatan">
+=======
+<div id="equipmentHoverPreview" class="hidden fixed z-[100] w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
+    <div class="flex gap-3 items-center">
+        <img id="equipmentPreviewPhoto" class="hidden w-16 h-16 rounded-xl object-cover border border-slate-100" alt="Foto peralatan">
+        <div class="min-w-0"><p id="equipmentPreviewName" class="font-bold text-slate-900"></p><p id="equipmentPreviewCode" class="text-xs text-slate-500 font-mono"></p><p id="equipmentPreviewLocation" class="text-xs text-slate-500 mt-1"></p></div>
+    </div>
+    <div class="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-slate-100">
+        <div><p class="text-xs font-semibold text-slate-700">QR Code Peralatan</p><p class="text-[10px] text-slate-400">Scan untuk membuka detail</p></div>
+        <img id="equipmentPreviewQr" class="w-20 h-20" alt="QR Code peralatan">
+>>>>>>> origin/main
     </div>
 </div>
 <script>
@@ -364,6 +381,7 @@
     const preview = document.getElementById('equipmentHoverPreview');
     if (!preview) return;
     const photo = document.getElementById('equipmentPreviewPhoto');
+<<<<<<< HEAD
     const photoPlaceholder = document.getElementById('equipmentPreviewPhotoPlaceholder');
     const qr = document.getElementById('equipmentPreviewQr');
     const setText = (id, value) => { document.getElementById(id).textContent = value || '-'; };
@@ -399,6 +417,31 @@
         preview.style.left = Math.max(8, left) + 'px';
         preview.style.top = Math.max(8, top) + 'px';
     }
+=======
+    const qr = document.getElementById('equipmentPreviewQr');
+    let active = null;
+    const hide = () => { preview.classList.add('hidden'); active = null; };
+    document.querySelectorAll('.equipment-preview-trigger').forEach((trigger) => {
+        trigger.addEventListener('mouseenter', () => {
+            active = trigger;
+            document.getElementById('equipmentPreviewName').textContent = trigger.dataset.name || '';
+            document.getElementById('equipmentPreviewCode').textContent = trigger.dataset.code || '';
+            document.getElementById('equipmentPreviewLocation').textContent = trigger.dataset.location || '-';
+            if (trigger.dataset.photo) { photo.src = trigger.dataset.photo; photo.classList.remove('hidden'); }
+            else { photo.removeAttribute('src'); photo.classList.add('hidden'); }
+            qr.src = trigger.dataset.qr;
+            preview.classList.remove('hidden');
+        });
+        trigger.addEventListener('mouseleave', hide);
+        trigger.addEventListener('mousemove', (event) => {
+            const left = Math.min(event.clientX + 18, window.innerWidth - 340);
+            const top = Math.min(event.clientY + 18, window.innerHeight - 230);
+            preview.style.left = Math.max(8, left) + 'px';
+            preview.style.top = Math.max(8, top) + 'px';
+        });
+    });
+    preview.addEventListener('mouseleave', hide);
+>>>>>>> origin/main
 })();
 </script>
 

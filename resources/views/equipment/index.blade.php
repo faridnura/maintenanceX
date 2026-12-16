@@ -327,7 +327,7 @@
 
 </div>
 
-<div id="equipmentHoverPreview" class="hidden fixed z-[100] w-[340px] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
+<div id="equipmentHoverPreview" class="hidden fixed z-[100] w-[340px] max-w-[calc(100vw-16px)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
     <div class="flex items-start gap-3">
         <img id="equipmentPreviewPhoto" class="hidden w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0" alt="Foto peralatan">
         <div id="equipmentPreviewPhotoPlaceholder" class="w-20 h-20 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-semibold shrink-0">TANPA FOTO</div>
@@ -337,10 +337,12 @@
             <p id="equipmentPreviewLocation" class="text-xs text-slate-500 mt-2"></p>
         </div>
     </div>
+
     <div class="mt-3 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
         <p class="text-[10px] uppercase tracking-wide font-bold text-blue-600">Penanggung Jawab</p>
         <p id="equipmentPreviewResponsible" class="text-sm font-semibold text-slate-800 mt-0.5"></p>
     </div>
+
     <div class="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-slate-100">
         <div class="min-w-0">
             <p class="text-xs font-semibold text-slate-700">QR Code Peralatan</p>
@@ -350,14 +352,21 @@
         <img id="equipmentPreviewQr" class="w-24 h-24 shrink-0" alt="QR Code peralatan">
     </div>
 </div>
+
 <script>
 (() => {
     const preview = document.getElementById('equipmentHoverPreview');
     if (!preview) return;
+
     const photo = document.getElementById('equipmentPreviewPhoto');
     const photoPlaceholder = document.getElementById('equipmentPreviewPhotoPlaceholder');
     const qr = document.getElementById('equipmentPreviewQr');
-    const setText = (id, value) => { document.getElementById(id).textContent = value || '-'; };
+
+    const setText = (id, value) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value || '-';
+    };
+
     const hide = () => preview.classList.add('hidden');
 
     document.querySelectorAll('.equipment-preview-trigger').forEach((trigger) => {
@@ -367,6 +376,7 @@
             setText('equipmentPreviewLocation', trigger.dataset.location);
             setText('equipmentPreviewResponsible', trigger.dataset.responsible);
             setText('equipmentPreviewSpecification', 'Spesifikasi: ' + (trigger.dataset.specification || '-'));
+
             if (trigger.dataset.photo) {
                 photo.src = trigger.dataset.photo;
                 photo.classList.remove('hidden');
@@ -376,19 +386,39 @@
                 photo.classList.add('hidden');
                 photoPlaceholder.classList.remove('hidden');
             }
-            qr.src = trigger.dataset.qr;
+
+            if (trigger.dataset.qr) {
+                qr.src = trigger.dataset.qr;
+                qr.classList.remove('hidden');
+            } else {
+                qr.removeAttribute('src');
+                qr.classList.add('hidden');
+            }
+
             preview.classList.remove('hidden');
             position(event);
         });
+
         trigger.addEventListener('mousemove', position);
         trigger.addEventListener('mouseleave', hide);
     });
 
     function position(event) {
-        const left = Math.min(event.clientX + 18, window.innerWidth - 356);
-        const top = Math.min(event.clientY + 18, window.innerHeight - 330);
-        preview.style.left = Math.max(8, left) + 'px';
-        preview.style.top = Math.max(8, top) + 'px';
+        const margin = 8;
+        const previewWidth = preview.offsetWidth || 340;
+        const previewHeight = preview.offsetHeight || 300;
+        let left = event.clientX + 18;
+        let top = event.clientY + 18;
+
+        if (left + previewWidth > window.innerWidth - margin) {
+            left = event.clientX - previewWidth - 18;
+        }
+        if (top + previewHeight > window.innerHeight - margin) {
+            top = window.innerHeight - previewHeight - margin;
+        }
+
+        preview.style.left = Math.max(margin, left) + 'px';
+        preview.style.top = Math.max(margin, top) + 'px';
     }
 })();
 </script>
@@ -427,6 +457,7 @@
         </button>
 
     </div>
+
 
     {{-- Modal Body Form --}}
     <form

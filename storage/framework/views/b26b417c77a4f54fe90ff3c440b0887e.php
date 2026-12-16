@@ -1,3 +1,8 @@
+<<<<<<< HEAD
+=======
+
+
+>>>>>>> origin/main
 <?php $__env->startSection('title', 'Ubah Peralatan - ' . $equipment->equipment_code); ?>
 <?php $__env->startSection('page_title', 'Ubah Peralatan'); ?>
 
@@ -49,7 +54,41 @@ endif;
 unset($__errorArgs, $__bag); ?>
         </div>
 
+        <?php
+            $divList = \App\Models\Equipment::whereNotNull('division')->where('division', '!=', '')->distinct()->orderBy('division')->pluck('division');
+            $floorList = \App\Models\Equipment::whereNotNull('floor')->where('floor', '!=', '')->distinct()->orderBy('floor')->pluck('floor');
+        ?>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label class="<?php echo e($label); ?>" for="division">Divisi</label>
+                <input id="division" name="division" list="edit-list-divisi" maxlength="100" value="<?php echo e(old('division', $equipment->division)); ?>" placeholder="mis. Produksi" class="<?php echo e($input); ?>">
+                <datalist id="edit-list-divisi"><?php $__currentLoopData = $divList; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $d): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><option value="<?php echo e($d); ?>"><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?></datalist>
+                <?php $__errorArgs = ['division'];
+$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
+if ($__bag->has($__errorArgs[0])) :
+if (isset($message)) { $__messageOriginal = $message; }
+$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600 mt-1"><?php echo e($message); ?></p><?php unset($message);
+if (isset($__messageOriginal)) { $message = $__messageOriginal; }
+endif;
+unset($__errorArgs, $__bag); ?>
+            </div>
+            <div>
+                <label class="<?php echo e($label); ?>" for="floor">Lantai</label>
+                <input id="floor" name="floor" list="edit-list-lantai" maxlength="30" value="<?php echo e(old('floor', $equipment->floor)); ?>" placeholder="mis. 1 atau Basement" class="<?php echo e($input); ?>">
+                <datalist id="edit-list-lantai"><?php $__currentLoopData = $floorList; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $f): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><option value="<?php echo e($f); ?>"><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?></datalist>
+                <?php $__errorArgs = ['floor'];
+$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
+if ($__bag->has($__errorArgs[0])) :
+if (isset($message)) { $__messageOriginal = $message; }
+$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600 mt-1"><?php echo e($message); ?></p><?php unset($message);
+if (isset($__messageOriginal)) { $message = $__messageOriginal; }
+endif;
+unset($__errorArgs, $__bag); ?>
+            </div>
+        </div>
+
         <div>
+<<<<<<< HEAD
             <label class="<?php echo e($label); ?>" for="responsible_person">Penanggung Jawab</label>
             <input id="responsible_person" name="responsible_person" maxlength="150"
                    value="<?php echo e(old('responsible_person', $equipment->responsible_person)); ?>"
@@ -98,6 +137,8 @@ unset($__errorArgs, $__bag); ?>
         </div>
 
         <div>
+=======
+>>>>>>> origin/main
             <label class="<?php echo e($label); ?>" for="location">Lokasi Detail</label>
             <input id="location" name="location" maxlength="255" value="<?php echo e(old('location', $equipment->location)); ?>" class="<?php echo e($input); ?>">
             <?php $__errorArgs = ['location'];

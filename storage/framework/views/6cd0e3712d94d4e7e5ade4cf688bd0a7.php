@@ -156,7 +156,11 @@ unset($__errorArgs, $__bag); ?>
     </div>
 
     
+<<<<<<< HEAD
     <?php if($equipment->responsible_person || $equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor): ?>
+=======
+    <?php if($equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor): ?>
+>>>>>>> origin/main
         <?php
             $rp = fn ($v) => $v !== null ? 'Rp ' . number_format((float) $v, 0, ',', '.') : null;
             $assetRows = [
