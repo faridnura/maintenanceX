@@ -14,7 +14,7 @@ class Equipment extends Model
 
     protected $table = 'equipment';
     protected $fillable = [
-        'equipment_code', 'name', 'location', 'description', 'status',
+        'equipment_code', 'name', 'location', 'description', 'photo_path', 'status', 'responsible_person',
         'division', 'floor', 'category', 'asset_group', 'asset_no', 'specification', 'year_acquired', 'condition_rate',
         'quantity', 'unit_price', 'total_value', 'estimated_value',
     ];

@@ -23,6 +23,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 shrink-0">
+    <a href="{{ route('equipment.export.pdf', request()->query()) }}" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl transition">Export PDF</a>
     <a href="{{ route('equipment.locations') }}" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold rounded-xl transition flex items-center justify-center">Lokasi Peralatan</a>
     <button
         type="button"
@@ -89,6 +90,10 @@
                     </th>
 
                     <th class="py-3.5 px-5">
+                        Penanggung Jawab
+                    </th>
+
+                    <th class="py-3.5 px-5">
                         Lokasi
                     </th>
 
@@ -141,7 +146,7 @@
 
                     @endphp
 
-                    <tr class="hover:bg-slate-50/80 transition">
+                    <tr class="hover:bg-blue-50/60 transition cursor-pointer" onclick="if (!event.target.closest('a,button,form,input,select')) window.location.href = this.dataset.href" data-href="{{ route('equipment.show', $e) }}" title="Klik untuk melihat detail peralatan">
 
                         {{-- Equipment Code --}}
                         <td class="py-4 px-5 font-mono font-bold text-slate-900">
@@ -150,7 +155,24 @@
 
                         {{-- Equipment Name --}}
                         <td class="py-4 px-5 font-semibold text-slate-800">
-                            {{ $e->name }}
+                            <div class="relative inline-flex items-center gap-3 equipment-preview-trigger"
+                                 data-name="{{ $e->name }}" data-code="{{ $e->equipment_code }}"
+                                 data-location="{{ $e->full_location ?: '-' }}"
+                                 data-responsible="{{ $e->responsible_person ?: 'Belum ditentukan' }}"
+                                 data-specification="{{ $e->specification ?: '-' }}"
+                                 data-photo="{{ $e->photo_path ? asset('storage/' . $e->photo_path) : '' }}"
+                                 data-qr="{{ route('equipment.qr', $e) }}">
+                            @if($e->photo_path)
+                                <img src="{{ asset('storage/' . $e->photo_path) }}" alt="Foto {{ $e->name }}" class="w-12 h-12 rounded-xl object-cover border border-slate-200">
+                            @else
+                                <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">IMG</div>
+                            @endif
+                            <div>
+                            <a href="{{ route('equipment.show', $e) }}"
+                               class="text-slate-800 hover:text-blue-700 hover:underline underline-offset-4 transition"
+                               title="Lihat detail {{ $e->name }}">
+                                {{ $e->name }}
+                            </a>
                             @if($e->asset_group || $e->category || $e->specification)
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
                                     @if($e->asset_group)
@@ -164,6 +186,13 @@
                                     @endif
                                 </div>
                             @endif
+                            </div>
+                            </div>
+                        </td>
+
+                        {{-- Penanggung Jawab --}}
+                        <td class="py-4 px-5 text-slate-600 whitespace-nowrap">
+                            {{ $e->responsible_person ?: '-' }}
                         </td>
 
                         {{-- Location --}}
@@ -269,7 +298,7 @@
                     <tr>
 
                         <td
-                            colspan="10"
+                            colspan="11"
                             class="py-12 text-center text-slate-400 text-sm font-medium"
                         >
                             Belum ada peralatan terdaftar.
@@ -297,6 +326,72 @@
 </div>
 
 </div>
+
+<div id="equipmentHoverPreview" class="hidden fixed z-[100] w-[340px] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
+    <div class="flex items-start gap-3">
+        <img id="equipmentPreviewPhoto" class="hidden w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0" alt="Foto peralatan">
+        <div id="equipmentPreviewPhotoPlaceholder" class="w-20 h-20 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-semibold shrink-0">TANPA FOTO</div>
+        <div class="min-w-0 flex-1">
+            <p id="equipmentPreviewName" class="font-bold text-slate-900 text-sm leading-snug"></p>
+            <p id="equipmentPreviewCode" class="text-xs text-slate-500 font-mono mt-1"></p>
+            <p id="equipmentPreviewLocation" class="text-xs text-slate-500 mt-2"></p>
+        </div>
+    </div>
+    <div class="mt-3 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
+        <p class="text-[10px] uppercase tracking-wide font-bold text-blue-600">Penanggung Jawab</p>
+        <p id="equipmentPreviewResponsible" class="text-sm font-semibold text-slate-800 mt-0.5"></p>
+    </div>
+    <div class="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-slate-100">
+        <div class="min-w-0">
+            <p class="text-xs font-semibold text-slate-700">QR Code Peralatan</p>
+            <p class="text-[10px] text-slate-400 mt-1">Scan untuk membuka halaman detail</p>
+            <p id="equipmentPreviewSpecification" class="text-[11px] text-slate-500 mt-2"></p>
+        </div>
+        <img id="equipmentPreviewQr" class="w-24 h-24 shrink-0" alt="QR Code peralatan">
+    </div>
+</div>
+<script>
+(() => {
+    const preview = document.getElementById('equipmentHoverPreview');
+    if (!preview) return;
+    const photo = document.getElementById('equipmentPreviewPhoto');
+    const photoPlaceholder = document.getElementById('equipmentPreviewPhotoPlaceholder');
+    const qr = document.getElementById('equipmentPreviewQr');
+    const setText = (id, value) => { document.getElementById(id).textContent = value || '-'; };
+    const hide = () => preview.classList.add('hidden');
+
+    document.querySelectorAll('.equipment-preview-trigger').forEach((trigger) => {
+        trigger.addEventListener('mouseenter', (event) => {
+            setText('equipmentPreviewName', trigger.dataset.name);
+            setText('equipmentPreviewCode', trigger.dataset.code);
+            setText('equipmentPreviewLocation', trigger.dataset.location);
+            setText('equipmentPreviewResponsible', trigger.dataset.responsible);
+            setText('equipmentPreviewSpecification', 'Spesifikasi: ' + (trigger.dataset.specification || '-'));
+            if (trigger.dataset.photo) {
+                photo.src = trigger.dataset.photo;
+                photo.classList.remove('hidden');
+                photoPlaceholder.classList.add('hidden');
+            } else {
+                photo.removeAttribute('src');
+                photo.classList.add('hidden');
+                photoPlaceholder.classList.remove('hidden');
+            }
+            qr.src = trigger.dataset.qr;
+            preview.classList.remove('hidden');
+            position(event);
+        });
+        trigger.addEventListener('mousemove', position);
+        trigger.addEventListener('mouseleave', hide);
+    });
+
+    function position(event) {
+        const left = Math.min(event.clientX + 18, window.innerWidth - 356);
+        const top = Math.min(event.clientY + 18, window.innerHeight - 330);
+        preview.style.left = Math.max(8, left) + 'px';
+        preview.style.top = Math.max(8, top) + 'px';
+    }
+})();
+</script>
 
 {{-- Add Equipment Modal --}}
 
@@ -374,6 +469,16 @@
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm"
             >
 
+        </div>
+
+        {{-- Penanggung Jawab --}}
+        <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1" for="responsible_person_new">Penanggung Jawab</label>
+            <input id="responsible_person_new" type="text" name="responsible_person" maxlength="150"
+                   placeholder="Nama orang yang bertanggung jawab atas peralatan"
+                   value="{{ old('responsible_person') }}"
+                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm">
+            @error('responsible_person')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
         {{-- Location --}}

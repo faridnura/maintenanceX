@@ -10,6 +10,7 @@ use App\Services\PreventiveMaintenanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Carbon\Carbon;
 
 /**
  * Jadwal Preventive Maintenance.
@@ -61,6 +62,36 @@ class PreventiveMaintenanceController extends Controller
 
         $preventives = $query->paginate(10)->withQueryString();
 
+        // Data kalender diambil untuk rentang bulan yang sedang dibuka.
+        // Parameter bulan memakai format YYYY-MM agar aman untuk navigasi.
+        try {
+            $calendarMonth = $request->filled('month')
+                ? Carbon::createFromFormat('Y-m', $request->input('month'))->startOfMonth()
+                : today()->startOfMonth();
+        } catch (\Throwable $e) {
+            $calendarMonth = today()->startOfMonth();
+        }
+        $calendarStart = $calendarMonth->copy()->startOfWeek(Carbon::MONDAY);
+        $calendarEnd = $calendarMonth->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY);
+        $calendarItems = PreventiveMaintenance::with('equipment')
+            ->whereBetween('next_maintenance_date', [$calendarStart->toDateString(), $calendarEnd->toDateString()])
+            ->orderBy('next_maintenance_date')->orderBy('title')->get();
+        $calendarWeeks = [];
+        $day = $calendarStart->copy();
+        while ($day->lte($calendarEnd)) {
+            $week = [];
+            for ($i = 0; $i < 7; $i++) {
+                $dateKey = $day->toDateString();
+                $week[] = [
+                    'date' => $day->copy(),
+                    'items' => $calendarItems->filter(fn ($item) => $item->next_maintenance_date?->toDateString() === $dateKey)->values(),
+                    'in_month' => $day->month === $calendarMonth->month,
+                ];
+                $day->addDay();
+            }
+            $calendarWeeks[] = $week;
+        }
+
         $counts = [
             'total'       => PreventiveMaintenance::count(),
             'overdue'     => PreventiveMaintenance::overdue()->count(),
@@ -71,7 +102,7 @@ class PreventiveMaintenanceController extends Controller
         $equipments = Equipment::where('status', '<>', 'INACTIVE')->orderBy('name')->get();
         $engineers  = $this->technicians();
 
-        return view('maintenance.preventive', compact('preventives', 'counts', 'equipments', 'engineers'));
+        return view('maintenance.preventive', compact('preventives', 'counts', 'equipments', 'engineers', 'calendarMonth', 'calendarWeeks'));
     }
 
     public function store(Request $request): RedirectResponse

@@ -59,11 +59,88 @@
         </div>
     </div>
 
+    {{-- QR Code khusus untuk setiap equipment --}}
+    <div class="{{ $card }} flex flex-col sm:flex-row sm:items-center gap-5">
+        <div class="shrink-0 bg-white border border-slate-200 rounded-xl p-3 w-fit">
+            <img src="{{ route('equipment.qr', $equipment) }}" alt="QR Code {{ $equipment->equipment_code }}" class="w-36 h-36" loading="lazy">
+        </div>
+        <div class="min-w-0">
+            <h3 class="font-bold text-slate-800">QR Code Peralatan</h3>
+            <p class="text-sm text-slate-500 mt-1">QR Code ini terhubung langsung ke halaman detail peralatan <strong>{{ $equipment->equipment_code }}</strong>. Scan menggunakan kamera ponsel untuk membuka informasi alat.</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+                <a href="{{ route('equipment.qr', $equipment) }}" target="_blank" class="inline-flex items-center min-h-[38px] px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg">Buka QR Code</a>
+                <button type="button" onclick="window.print()" class="inline-flex items-center min-h-[38px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Cetak Detail / QR</button>
+            </div>
+        </div>
+    </div>
+
+    {{-- Foto profil dan arsip dokumen peralatan --}}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="{{ $card }}">
+            <h3 class="font-bold text-slate-800 border-b border-slate-100 pb-3">Foto Profil Peralatan</h3>
+            <div class="mt-4 flex flex-wrap items-start gap-4">
+                @if($equipment->photo_path)
+                    <img src="{{ asset('storage/' . $equipment->photo_path) }}" alt="Foto {{ $equipment->name }}" class="w-40 h-40 object-cover rounded-xl border border-slate-200">
+                @else
+                    <div class="w-40 h-40 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-sm">Belum ada foto</div>
+                @endif
+                @if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true))
+                    <div class="flex-1 min-w-[220px]">
+                        <form method="POST" action="{{ route('equipment.photo.upload', $equipment) }}" enctype="multipart/form-data" class="space-y-2">
+                            @csrf
+                            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required class="block w-full text-xs text-slate-600">
+                            <p class="text-xs text-slate-400">JPG, PNG, atau WebP. Maksimal 8 MB. Sistem menyimpan hasil konversi dalam WebP.</p>
+                            @error('photo')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                            <button class="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg">Upload / Ganti Foto</button>
+                        </form>
+                        @if($equipment->photo_path)
+                            <form method="POST" action="{{ route('equipment.photo.delete', $equipment) }}" class="mt-2" onsubmit="return confirm('Hapus foto peralatan?')">
+                                @csrf @method('DELETE')
+                                <button class="text-xs text-rose-600 font-semibold">Hapus Foto</button>
+                            </form>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        </section>
+
+        <section class="{{ $card }}">
+            <h3 class="font-bold text-slate-800 border-b border-slate-100 pb-3">Dokumen Peralatan (PDF)</h3>
+            @if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true))
+                <form method="POST" action="{{ route('equipment.documents.upload', $equipment) }}" enctype="multipart/form-data" class="mt-3 space-y-2">
+                    @csrf
+                    <input type="text" name="title" required maxlength="255" placeholder="Nama dokumen, mis. Manual Mesin" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
+                    <input type="file" name="document" accept="application/pdf" required class="block w-full text-xs text-slate-600">
+                    <p class="text-xs text-slate-400">Hanya PDF, maksimal 20 MB.</p>
+                    @error('document')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                    @error('title')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                    <button class="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg">Upload Dokumen</button>
+                </form>
+            @endif
+            <div class="mt-3 divide-y divide-slate-100">
+                @forelse($equipmentDocuments as $doc)
+                    <div class="py-2 flex items-center justify-between gap-3">
+                        <div class="min-w-0"><p class="text-sm font-semibold text-slate-700 truncate">{{ $doc->title }}</p><p class="text-xs text-slate-400 truncate">{{ $doc->original_name }} · {{ number_format($doc->file_size / 1024, 0) }} KB</p></div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <a href="{{ route('equipment.documents.download', [$equipment, $doc->id]) }}" class="text-xs font-semibold text-blue-600">Unduh</a>
+                            @if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true))
+                                <form method="POST" action="{{ route('equipment.documents.delete', [$equipment, $doc->id]) }}" onsubmit="return confirm('Hapus dokumen ini?')">@csrf @method('DELETE')<button class="text-xs font-semibold text-rose-600">Hapus</button></form>
+                            @endif
+                        </div>
+                    </div>
+                @empty
+                    <p class="py-4 text-sm text-slate-400">Belum ada dokumen yang diarsipkan.</p>
+                @endforelse
+            </div>
+        </section>
+    </div>
+
     {{-- Data Aset (dari ASET_JULI_2026) --}}
-    @if($equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor)
+    @if($equipment->responsible_person || $equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor)
         @php
             $rp = fn ($v) => $v !== null ? 'Rp ' . number_format((float) $v, 0, ',', '.') : null;
             $assetRows = [
+                'Penanggung Jawab' => $equipment->responsible_person,
                 'Divisi'         => $equipment->division,
                 'Lantai'         => $equipment->floor,
                 'Kategori Mesin' => ['UTILITY' => 'Utility', 'NON_UTILITY' => 'Non-Utility'][$equipment->category] ?? null,

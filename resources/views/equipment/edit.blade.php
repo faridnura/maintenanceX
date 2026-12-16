@@ -37,6 +37,14 @@
             @error('name')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
+        <div>
+            <label class="{{ $label }}" for="responsible_person">Penanggung Jawab</label>
+            <input id="responsible_person" name="responsible_person" maxlength="150"
+                   value="{{ old('responsible_person', $equipment->responsible_person) }}"
+                   placeholder="Nama orang yang bertanggung jawab atas peralatan" class="{{ $input }}">
+            @error('responsible_person')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
+        </div>
+
         @php
             $divList = \App\Models\Equipment::whereNotNull('division')->where('division', '!=', '')->distinct()->orderBy('division')->pluck('division');
             $floorList = \App\Models\Equipment::whereNotNull('floor')->where('floor', '!=', '')->distinct()->orderBy('floor')->pluck('floor');
