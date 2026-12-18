@@ -33,6 +33,7 @@
     </div>
 
 </div>
+<<<<<<< HEAD
 
 
 <form method="GET" action="<?php echo e(route('equipment.index')); ?>" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3">
@@ -728,3 +729,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEquipmentModal
 
 <?php $__env->stopSection(); ?>
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\laragon\www\ksp04\resources\views/equipment/index.blade.php ENDPATH**/ ?>
+=======
+>>>>>>> cd602dee4dccc058c83145f12ac7a1765d0861f7

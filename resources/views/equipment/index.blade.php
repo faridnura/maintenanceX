@@ -533,6 +533,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEquipmentModal
 
     </div>
 
+
     {{-- Modal Body Form --}}
     <form
         method="POST"
