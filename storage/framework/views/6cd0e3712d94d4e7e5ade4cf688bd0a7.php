@@ -59,6 +59,27 @@
     </div>
 
     
+    <div class="<?php echo e($card); ?>">
+        <div class="flex items-center justify-between gap-3 mb-3">
+            <h3 class="font-bold text-slate-800">Foto Peralatan</h3>
+            <?php if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true)): ?>
+                <a href="<?php echo e(route('equipment.edit', $equipment)); ?>" class="text-xs font-semibold text-blue-600 hover:text-blue-800"><?php echo e($equipment->photo_path ? 'Ganti Foto' : 'Tambah Foto'); ?></a>
+            <?php endif; ?>
+        </div>
+        <?php if($equipment->photo_path): ?>
+            <button type="button" onclick="openEquipmentPhoto('<?php echo e(asset('storage/' . $equipment->photo_path)); ?>')" class="group block text-left">
+                <img src="<?php echo e(asset('storage/' . $equipment->photo_path)); ?>" alt="Foto <?php echo e($equipment->name); ?>" class="max-h-80 max-w-full rounded-xl object-contain border border-slate-200 group-hover:opacity-90 transition">
+                <span class="mt-2 inline-flex items-center gap-1 text-xs text-blue-600"><span>⌕</span> Klik foto untuk memperbesar</span>
+            </button>
+        <?php else: ?>
+            <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+                <p class="text-sm font-semibold text-slate-600">Belum ada foto peralatan</p>
+                <p class="text-xs text-slate-400 mt-1">Tambahkan foto melalui menu Ubah Peralatan.</p>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    
     <div class="<?php echo e($card); ?> flex flex-col sm:flex-row sm:items-center gap-5">
         <div class="shrink-0 bg-white border border-slate-200 rounded-xl p-3 w-fit">
             <img src="<?php echo e(route('equipment.qr', $equipment)); ?>" alt="QR Code <?php echo e($equipment->equipment_code); ?>" class="w-36 h-36" loading="lazy">
@@ -74,97 +95,11 @@
     </div>
 
     
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section class="<?php echo e($card); ?>">
-            <h3 class="font-bold text-slate-800 border-b border-slate-100 pb-3">Foto Profil Peralatan</h3>
-            <div class="mt-4 flex flex-wrap items-start gap-4">
-                <?php if($equipment->photo_path): ?>
-                    <img src="<?php echo e(asset('storage/' . $equipment->photo_path)); ?>" alt="Foto <?php echo e($equipment->name); ?>" class="w-40 h-40 object-cover rounded-xl border border-slate-200">
-                <?php else: ?>
-                    <div class="w-40 h-40 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-sm">Belum ada foto</div>
-                <?php endif; ?>
-                <?php if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true)): ?>
-                    <div class="flex-1 min-w-[220px]">
-                        <form method="POST" action="<?php echo e(route('equipment.photo.upload', $equipment)); ?>" enctype="multipart/form-data" class="space-y-2">
-                            <?php echo csrf_field(); ?>
-                            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required class="block w-full text-xs text-slate-600">
-                            <p class="text-xs text-slate-400">JPG, PNG, atau WebP. Maksimal 8 MB. Sistem menyimpan hasil konversi dalam WebP.</p>
-                            <?php $__errorArgs = ['photo'];
-$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
-if ($__bag->has($__errorArgs[0])) :
-if (isset($message)) { $__messageOriginal = $message; }
-$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600"><?php echo e($message); ?></p><?php unset($message);
-if (isset($__messageOriginal)) { $message = $__messageOriginal; }
-endif;
-unset($__errorArgs, $__bag); ?>
-                            <button class="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg">Upload / Ganti Foto</button>
-                        </form>
-                        <?php if($equipment->photo_path): ?>
-                            <form method="POST" action="<?php echo e(route('equipment.photo.delete', $equipment)); ?>" class="mt-2" onsubmit="return confirm('Hapus foto peralatan?')">
-                                <?php echo csrf_field(); ?> <?php echo method_field('DELETE'); ?>
-                                <button class="text-xs text-rose-600 font-semibold">Hapus Foto</button>
-                            </form>
-                        <?php endif; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-        </section>
-
-        <section class="<?php echo e($card); ?>">
-            <h3 class="font-bold text-slate-800 border-b border-slate-100 pb-3">Dokumen Peralatan (PDF)</h3>
-            <?php if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true)): ?>
-                <form method="POST" action="<?php echo e(route('equipment.documents.upload', $equipment)); ?>" enctype="multipart/form-data" class="mt-3 space-y-2">
-                    <?php echo csrf_field(); ?>
-                    <input type="text" name="title" required maxlength="255" placeholder="Nama dokumen, mis. Manual Mesin" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
-                    <input type="file" name="document" accept="application/pdf" required class="block w-full text-xs text-slate-600">
-                    <p class="text-xs text-slate-400">Hanya PDF, maksimal 20 MB.</p>
-                    <?php $__errorArgs = ['document'];
-$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
-if ($__bag->has($__errorArgs[0])) :
-if (isset($message)) { $__messageOriginal = $message; }
-$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600"><?php echo e($message); ?></p><?php unset($message);
-if (isset($__messageOriginal)) { $message = $__messageOriginal; }
-endif;
-unset($__errorArgs, $__bag); ?>
-                    <?php $__errorArgs = ['title'];
-$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
-if ($__bag->has($__errorArgs[0])) :
-if (isset($message)) { $__messageOriginal = $message; }
-$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600"><?php echo e($message); ?></p><?php unset($message);
-if (isset($__messageOriginal)) { $message = $__messageOriginal; }
-endif;
-unset($__errorArgs, $__bag); ?>
-                    <button class="px-3 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg">Upload Dokumen</button>
-                </form>
-            <?php endif; ?>
-            <div class="mt-3 divide-y divide-slate-100">
-                <?php $__empty_1 = true; $__currentLoopData = $equipmentDocuments; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $doc): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__empty_1 = false; ?>
-                    <div class="py-2 flex items-center justify-between gap-3">
-                        <div class="min-w-0"><p class="text-sm font-semibold text-slate-700 truncate"><?php echo e($doc->title); ?></p><p class="text-xs text-slate-400 truncate"><?php echo e($doc->original_name); ?> · <?php echo e(number_format($doc->file_size / 1024, 0)); ?> KB</p></div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <a href="<?php echo e(route('equipment.documents.download', [$equipment, $doc->id])); ?>" class="text-xs font-semibold text-blue-600">Unduh</a>
-                            <?php if(in_array(auth()->user()?->role, ['SUPERADMIN', 'ADMIN'], true)): ?>
-                                <form method="POST" action="<?php echo e(route('equipment.documents.delete', [$equipment, $doc->id])); ?>" onsubmit="return confirm('Hapus dokumen ini?')"><?php echo csrf_field(); ?> <?php echo method_field('DELETE'); ?><button class="text-xs font-semibold text-rose-600">Hapus</button></form>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__empty_1): ?>
-                    <p class="py-4 text-sm text-slate-400">Belum ada dokumen yang diarsipkan.</p>
-                <?php endif; ?>
-            </div>
-        </section>
-    </div>
-
-    
-<<<<<<< HEAD
-    <?php if($equipment->responsible_person || $equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor): ?>
-=======
     <?php if($equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor): ?>
->>>>>>> origin/main
+    <?php if($equipment->responsible_person || $equipment->asset_group || $equipment->category || $equipment->division || $equipment->floor): ?>
         <?php
             $rp = fn ($v) => $v !== null ? 'Rp ' . number_format((float) $v, 0, ',', '.') : null;
             $assetRows = [
-                'Penanggung Jawab' => $equipment->responsible_person,
                 'Divisi'         => $equipment->division,
                 'Lantai'         => $equipment->floor,
                 'Kategori Mesin' => ['UTILITY' => 'Utility', 'NON_UTILITY' => 'Non-Utility'][$equipment->category] ?? null,
@@ -335,6 +270,31 @@ unset($__errorArgs, $__bag); ?>
         </div>
     </div>
 </div>
+<div id="equipmentPhotoModal" class="hidden fixed inset-0 z-[100] bg-black/90 items-center justify-center p-4" onclick="if(event.target===this) closeEquipmentPhoto()">
+    <button type="button" onclick="closeEquipmentPhoto()" class="absolute top-4 right-5 text-white text-3xl" aria-label="Tutup">&times;</button>
+    <div class="w-full max-w-6xl flex flex-col items-center gap-4">
+        <div class="w-full h-[72vh] overflow-hidden flex items-center justify-center">
+            <img id="equipmentPhotoModalImage" src="" alt="Preview foto peralatan" class="max-w-full max-h-full object-contain transition-transform duration-150" style="transform:scale(1)">
+        </div>
+        <div class="flex flex-wrap justify-center items-center gap-2">
+            <button type="button" onclick="changeEquipmentZoom(-0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">− Zoom Out</button>
+            <span id="equipmentZoomLabel" class="text-white text-sm min-w-14 text-center">100%</span>
+            <button type="button" onclick="changeEquipmentZoom(0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">+ Zoom In</button>
+            <button type="button" onclick="resetEquipmentZoom()" class="px-4 py-2 rounded-lg bg-slate-700 text-white font-semibold">Reset</button>
+        </div>
+        <p class="text-xs text-slate-300">Gunakan scroll mouse untuk zoom. Tekan ESC untuk menutup.</p>
+    </div>
+</div>
+<script>
+let equipmentZoom = 1;
+function openEquipmentPhoto(src){const m=document.getElementById('equipmentPhotoModal');document.getElementById('equipmentPhotoModalImage').src=src;m.classList.remove('hidden');m.classList.add('flex');resetEquipmentZoom();document.body.classList.add('overflow-hidden');}
+function closeEquipmentPhoto(){const m=document.getElementById('equipmentPhotoModal');m.classList.add('hidden');m.classList.remove('flex');document.body.classList.remove('overflow-hidden');}
+function changeEquipmentZoom(step){equipmentZoom=Math.min(4,Math.max(.4,equipmentZoom+step));applyEquipmentZoom();}
+function resetEquipmentZoom(){equipmentZoom=1;applyEquipmentZoom();}
+function applyEquipmentZoom(){document.getElementById('equipmentPhotoModalImage').style.transform=`scale(${equipmentZoom})`;document.getElementById('equipmentZoomLabel').textContent=Math.round(equipmentZoom*100)+'%';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEquipmentPhoto();});
+document.getElementById('equipmentPhotoModal')?.addEventListener('wheel',e=>{e.preventDefault();changeEquipmentZoom(e.deltaY < 0 ? 0.1 : -0.1);},{passive:false});
+</script>
 <?php $__env->stopSection(); ?>
 
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\laragon\www\ksp04\resources\views/equipment/show.blade.php ENDPATH**/ ?>

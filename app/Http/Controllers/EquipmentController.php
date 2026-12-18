@@ -8,7 +8,6 @@ use App\Models\WorkOrder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
-use Barryvdh\DomPDF\Facade\Pdf;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class EquipmentController extends Controller
@@ -28,8 +27,7 @@ class EquipmentController extends Controller
                         ->orWhere('specification', 'like', $term)
                         ->orWhere('location', 'like', $term)
                         ->orWhere('division', 'like', $term)
-                        ->orWhere('floor', 'like', $term)
-                        ->orWhere('responsible_person', 'like', $term);
+                        ->orWhere('floor', 'like', $term);
                 });
             })
             ->when($request->filled('group'), fn ($query) => $query->where('asset_group', $request->group))
@@ -80,8 +78,6 @@ class EquipmentController extends Controller
             ->limit(8)
             ->get();
 
-        $equipmentDocuments = \Illuminate\Support\Facades\DB::table('equipment_documents')->where('equipment_id', $equipment->id)->latest()->get();
-
         $totalDowntimeMinutes = (int) $equipment->downtimes()
             ->get()
             ->sum(fn ($d) => $d->started_at->diffInMinutes($d->ended_at ?? now()));
@@ -92,8 +88,7 @@ class EquipmentController extends Controller
             'downtimes',
             'maintenanceRequests',
             'sparepartUsages',
-            'totalDowntimeMinutes',
-            'equipmentDocuments'
+            'totalDowntimeMinutes'
         ));
     }
 
@@ -136,15 +131,25 @@ class EquipmentController extends Controller
             'name'           => ['required', 'string', 'max:255'],
             'location'       => ['nullable', 'string', 'max:255'],
             'description'    => ['nullable', 'string'],
+            'photo'          => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'status'         => ['required', Rule::in(['ACTIVE', 'MAINTENANCE', 'INACTIVE'])],
         ] + $this->assetRules());
 
         $data = $this->normalizeAsset($data);
+        $photo = $request->file('photo');
+        unset($data['photo']);
 
         if ($data['status'] !== 'MAINTENANCE' && $this->hasActiveWork($equipment)) {
             return back()
                 ->withInput()
                 ->withErrors(['status' => 'Equipment sedang dikerjakan melalui Work Order. Status akan kembali otomatis setelah Work Order selesai atau dibatalkan.']);
+        }
+
+        if ($photo) {
+            if ($equipment->photo_path) {
+                Storage::disk('public')->delete($equipment->photo_path);
+            }
+            $data['photo_path'] = $photo->store('equipment', 'public');
         }
 
         $equipment->update($data);
@@ -161,7 +166,6 @@ class EquipmentController extends Controller
     private function assetRules(): array
     {
         return [
-            'responsible_person' => ['nullable', 'string', 'max:150'],
             'division'          => ['nullable', 'string', 'max:100'],
             'floor'             => ['nullable', 'string', 'max:30'],
             'category'          => ['nullable', Rule::in(['UTILITY', 'NON_UTILITY'])],
@@ -333,6 +337,8 @@ class EquipmentController extends Controller
                 'string',
             ],
 
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+
             'status' => [
                 'required',
                 Rule::in([
@@ -344,6 +350,10 @@ class EquipmentController extends Controller
         ] + $this->assetRules());
 
         $data = $this->normalizeAsset($data);
+        if ($request->hasFile('photo')) {
+            $data['photo_path'] = $request->file('photo')->store('equipment', 'public');
+        }
+        unset($data['photo']);
 
         Equipment::create($data);
 
@@ -351,122 +361,6 @@ class EquipmentController extends Controller
             'success',
             'Equipment berhasil ditambahkan.'
         );
-    }
-
-    /** Export seluruh data peralatan sesuai filter yang sedang dipakai. */
-    public function exportPdf(Request $request)
-    {
-        $equipment = Equipment::query()
-            ->when($request->filled('q'), fn ($q) => $q->where(function ($w) use ($request) {
-                $term = '%' . $request->q . '%';
-                $w->where('equipment_code', 'like', $term)->orWhere('name', 'like', $term)
-                    ->orWhere('location', 'like', $term)->orWhere('specification', 'like', $term);
-            }))
-            ->when($request->filled('group'), fn ($q) => $q->where('asset_group', $request->group))
-            ->when($request->filled('category'), fn ($q) => $q->where('category', $request->category))
-            ->when($request->filled('division'), fn ($q) => $q->where('division', $request->division))
-            ->when($request->filled('floor'), fn ($q) => $q->where('floor', $request->floor))
-            ->orderBy('equipment_code')->get();
-
-        $pdf = Pdf::loadView('equipment.pdf', [
-            'equipment' => $equipment, 'printedAt' => now(),
-            'search' => $request->q, 'group' => $request->group,
-        ])->setPaper('a4', 'landscape');
-
-        return $pdf->download('data-peralatan-' . now()->format('Ymd-His') . '.pdf');
-    }
-
-    /** Simpan foto yang selalu dikonversi menjadi WebP. */
-    public function uploadPhoto(Request $request, Equipment $equipment)
-    {
-        $this->authorizeWrite();
-        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
-
-        $file = $request->file('photo');
-        $bytes = file_get_contents($file->getRealPath());
-        $image = function_exists('imagecreatefromstring') ? @imagecreatefromstring($bytes) : false;
-        $directory = 'equipment/photos';
-        $filename = 'equipment-' . $equipment->id . '-' . uniqid() . '.webp';
-        $relativePath = $directory . '/' . $filename;
-
-        if ($image !== false && function_exists('imagewebp')) {
-            ob_start();
-            imagewebp($image, null, 82);
-            $webp = ob_get_clean();
-            imagedestroy($image);
-        } elseif (class_exists(\Imagick::class)) {
-            $imagick = new \Imagick();
-            $imagick->readImageBlob($bytes);
-            $imagick->setImageFormat('webp');
-            $imagick->setImageCompressionQuality(82);
-            $webp = $imagick->getImagesBlob();
-            $imagick->clear();
-            $imagick->destroy();
-        } else {
-            return back()->withErrors(['photo' => 'Server belum mengaktifkan ekstensi GD (imagewebp) atau Imagick untuk konversi WebP. Aktifkan salah satunya lalu coba kembali.']);
-        }
-
-        if (empty($webp)) return back()->withErrors(['photo' => 'Foto tidak dapat dikonversi ke WebP.']);
-        Storage::disk('public')->put($relativePath, $webp);
-        if ($equipment->photo_path) Storage::disk('public')->delete($equipment->photo_path);
-        $equipment->update(['photo_path' => $relativePath]);
-
-        return back()->with('success', 'Foto peralatan berhasil disimpan dalam format WebP.');
-    }
-
-    public function deletePhoto(Equipment $equipment)
-    {
-        $this->authorizeWrite();
-        if ($equipment->photo_path) Storage::disk('public')->delete($equipment->photo_path);
-        $equipment->update(['photo_path' => null]);
-        return back()->with('success', 'Foto peralatan berhasil dihapus.');
-    }
-
-    /** Arsipkan dokumen PDF pada data peralatan terkait. */
-    public function uploadDocument(Request $request, Equipment $equipment)
-    {
-        $this->authorizeWrite();
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'document' => ['required', 'file', 'mimes:pdf', 'max:20480'],
-        ]);
-        $file = $request->file('document');
-        $path = $file->store('equipment/documents/' . $equipment->id, 'local');
-        \Illuminate\Support\Facades\DB::table('equipment_documents')->insert([
-            'equipment_id' => $equipment->id,
-            'title' => $data['title'],
-            'original_name' => $file->getClientOriginalName(),
-            'file_path' => $path,
-            'file_size' => $file->getSize(),
-            'uploaded_by' => $request->user()->id,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-        return back()->with('success', 'Dokumen PDF berhasil diarsipkan.');
-    }
-
-    public function downloadDocument(Equipment $equipment, int $document)
-    {
-        $record = \Illuminate\Support\Facades\DB::table('equipment_documents')
-            ->where('equipment_id', $equipment->id)->where('id', $document)->first();
-        abort_unless($record && Storage::disk('local')->exists($record->file_path), 404);
-        return Storage::disk('local')->download($record->file_path, $record->original_name);
-    }
-
-    public function deleteDocument(Equipment $equipment, int $document)
-    {
-        $this->authorizeWrite();
-        $record = \Illuminate\Support\Facades\DB::table('equipment_documents')
-            ->where('equipment_id', $equipment->id)->where('id', $document)->first();
-        abort_unless($record, 404);
-        Storage::disk('local')->delete($record->file_path);
-        \Illuminate\Support\Facades\DB::table('equipment_documents')->where('id', $document)->delete();
-        return back()->with('success', 'Dokumen berhasil dihapus.');
-    }
-
-    public function documents(Equipment $equipment)
-    {
-        return \Illuminate\Support\Facades\DB::table('equipment_documents')
-            ->where('equipment_id', $equipment->id)->latest()->get();
     }
 
     /**

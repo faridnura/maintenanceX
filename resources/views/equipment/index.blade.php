@@ -23,7 +23,6 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 shrink-0">
-    <a href="{{ route('equipment.export.pdf', request()->query()) }}" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl transition">Export PDF</a>
     <a href="{{ route('equipment.locations') }}" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold rounded-xl transition flex items-center justify-center">Lokasi Peralatan</a>
     <button
         type="button"
@@ -90,10 +89,6 @@
                     </th>
 
                     <th class="py-3.5 px-5">
-                        Penanggung Jawab
-                    </th>
-
-                    <th class="py-3.5 px-5">
                         Lokasi
                     </th>
 
@@ -146,7 +141,28 @@
 
                     @endphp
 
-                    <tr class="hover:bg-blue-50/60 transition cursor-pointer" onclick="if (!event.target.closest('a,button,form,input,select')) window.location.href = this.dataset.href" data-href="{{ route('equipment.show', $e) }}" title="Klik untuk melihat detail peralatan">
+                    <tr
+                        class="equipment-hover-row hover:bg-blue-50/60 transition cursor-pointer"
+                        onclick="if (!event.target.closest('a,button,form,input,select')) window.location.href = this.dataset.href"
+                        data-href="{{ route('equipment.show', $e) }}"
+                        data-code="{{ $e->equipment_code }}"
+                        data-name="{{ $e->name }}"
+                        data-location="{{ $e->full_location ?: '-' }}"
+                        data-year="{{ $e->year_acquired ?: '-' }}"
+                        data-condition="{{ $e->condition_rate !== null ? number_format((float) $e->condition_rate * 100, 0) . '%' : '-' }}"
+                        data-quantity="{{ $e->quantity ?? '-' }}"
+                        data-value="{{ $e->estimated_value !== null ? 'Rp ' . number_format((float) $e->estimated_value, 0, ',', '.') : '-' }}"
+                        data-description="{{ $e->description ?: '-' }}"
+                        data-status="{{ \App\Support\Label::text($e->status) }}"
+                        data-group="{{ $e->asset_group ?: '-' }}"
+                        data-category="{{ $e->category ? ($e->category === 'UTILITY' ? 'Utility' : 'Non-Utility') : '-' }}"
+                        data-specification="{{ $e->specification ?: '-' }}"
+                        data-serial="{{ $e->serial_number ?? ($e->serial_no ?? ($e->asset_no ?? '-')) }}"
+                        data-person="{{ $e->responsible_person ?? ($e->person_in_charge ?? ($e->pic ?? '-')) }}"
+                        data-photo="{{ !empty($e->photo_path) ? (\Illuminate\Support\Str::startsWith($e->photo_path, ['http://', 'https://']) ? $e->photo_path : asset('storage/' . ltrim($e->photo_path, '/'))) : '' }}"
+                        data-detail-url="{{ route('equipment.show', $e) }}"
+                        data-qr-url="{{ route('equipment.qr', $e) }}"
+                        title="Arahkan kursor untuk melihat ringkasan peralatan">
 
                         {{-- Equipment Code --}}
                         <td class="py-4 px-5 font-mono font-bold text-slate-900">
@@ -155,19 +171,6 @@
 
                         {{-- Equipment Name --}}
                         <td class="py-4 px-5 font-semibold text-slate-800">
-                            <div class="relative inline-flex items-center gap-3 equipment-preview-trigger"
-                                 data-name="{{ $e->name }}" data-code="{{ $e->equipment_code }}"
-                                 data-location="{{ $e->full_location ?: '-' }}"
-                                 data-responsible="{{ $e->responsible_person ?: 'Belum ditentukan' }}"
-                                 data-specification="{{ $e->specification ?: '-' }}"
-                                 data-photo="{{ $e->photo_path ? asset('storage/' . $e->photo_path) : '' }}"
-                                 data-qr="{{ route('equipment.qr', $e) }}">
-                            @if($e->photo_path)
-                                <img src="{{ asset('storage/' . $e->photo_path) }}" alt="Foto {{ $e->name }}" class="w-12 h-12 rounded-xl object-cover border border-slate-200">
-                            @else
-                                <div class="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">IMG</div>
-                            @endif
-                            <div>
                             <a href="{{ route('equipment.show', $e) }}"
                                class="text-slate-800 hover:text-blue-700 hover:underline underline-offset-4 transition"
                                title="Lihat detail {{ $e->name }}">
@@ -186,13 +189,6 @@
                                     @endif
                                 </div>
                             @endif
-                            </div>
-                            </div>
-                        </td>
-
-                        {{-- Penanggung Jawab --}}
-                        <td class="py-4 px-5 text-slate-600 whitespace-nowrap">
-                            {{ $e->responsible_person ?: '-' }}
                         </td>
 
                         {{-- Location --}}
@@ -298,7 +294,7 @@
                     <tr>
 
                         <td
-                            colspan="11"
+                            colspan="10"
                             class="py-12 text-center text-slate-400 text-sm font-medium"
                         >
                             Belum ada peralatan terdaftar.
@@ -327,99 +323,126 @@
 
 </div>
 
-<div id="equipmentHoverPreview" class="hidden fixed z-[100] w-[340px] max-w-[calc(100vw-16px)] bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 pointer-events-none">
-    <div class="flex items-start gap-3">
-        <img id="equipmentPreviewPhoto" class="hidden w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0" alt="Foto peralatan">
-        <div id="equipmentPreviewPhotoPlaceholder" class="w-20 h-20 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-semibold shrink-0">TANPA FOTO</div>
-        <div class="min-w-0 flex-1">
-            <p id="equipmentPreviewName" class="font-bold text-slate-900 text-sm leading-snug"></p>
-            <p id="equipmentPreviewCode" class="text-xs text-slate-500 font-mono mt-1"></p>
-            <p id="equipmentPreviewLocation" class="text-xs text-slate-500 mt-2"></p>
+{{-- Popup ringkasan saat kursor diarahkan ke baris peralatan --}}
+<div id="equipmentHoverCard" class="equipment-hover-card" aria-hidden="true">
+    <div class="equipment-hover-head">
+        <div class="equipment-hover-photo-wrap">
+            <img id="equipmentHoverPhoto" src="" alt="Foto peralatan" class="equipment-hover-photo" style="display:none">
+            <div id="equipmentHoverPhotoFallback" class="equipment-hover-photo-fallback">Foto belum tersedia</div>
+        </div>
+        <div class="equipment-hover-title-wrap">
+            <div class="equipment-hover-code" id="equipmentHoverCode"></div>
+            <div class="equipment-hover-title" id="equipmentHoverName"></div>
+            <span class="equipment-hover-status" id="equipmentHoverStatus"></span>
         </div>
     </div>
-
-    <div class="mt-3 rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
-        <p class="text-[10px] uppercase tracking-wide font-bold text-blue-600">Penanggung Jawab</p>
-        <p id="equipmentPreviewResponsible" class="text-sm font-semibold text-slate-800 mt-0.5"></p>
+    <div class="equipment-hover-grid">
+        <div><small>Lokasi</small><strong id="equipmentHoverLocation"></strong></div>
+        <div><small>Tahun</small><strong id="equipmentHoverYear"></strong></div>
+        <div><small>Kondisi</small><strong id="equipmentHoverCondition"></strong></div>
+        <div><small>Jumlah</small><strong id="equipmentHoverQuantity"></strong></div>
+        <div><small>Nomor Seri / No. Aset</small><strong id="equipmentHoverSerial"></strong></div>
+        <div><small>Penanggung Jawab</small><strong id="equipmentHoverPerson"></strong></div>
+        <div><small>Kelompok / Kategori</small><strong id="equipmentHoverGroup"></strong></div>
+        <div><small>Nilai Taksiran</small><strong id="equipmentHoverValue"></strong></div>
+        <div class="equipment-hover-wide"><small>Spesifikasi</small><strong id="equipmentHoverSpecification"></strong></div>
+        <div class="equipment-hover-wide"><small>Deskripsi</small><strong id="equipmentHoverDescription"></strong></div>
     </div>
-
-    <div class="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-slate-100">
-        <div class="min-w-0">
-            <p class="text-xs font-semibold text-slate-700">QR Code Peralatan</p>
-            <p class="text-[10px] text-slate-400 mt-1">Scan untuk membuka halaman detail</p>
-            <p id="equipmentPreviewSpecification" class="text-[11px] text-slate-500 mt-2"></p>
-        </div>
-        <img id="equipmentPreviewQr" class="w-24 h-24 shrink-0" alt="QR Code peralatan">
+    <div class="equipment-hover-actions">
+        <a id="equipmentHoverDetail" href="#" class="equipment-hover-detail-btn">Lihat Detail</a>
+        <a id="equipmentHoverQr" href="#" target="_blank" rel="noopener" class="equipment-hover-qr-btn">Kode QR</a>
     </div>
 </div>
 
+<style>
+.equipment-hover-card{position:fixed;display:none;width:min(430px,calc(100vw - 24px));max-height:min(78vh,620px);overflow:auto;background:#fff;border:1px solid #dbe4f0;border-radius:16px;box-shadow:0 18px 55px rgba(15,23,42,.22);padding:15px;z-index:99999;pointer-events:auto;color:#334155}
+.equipment-hover-card.is-visible{display:block}
+.equipment-hover-head{display:flex;gap:13px;align-items:center;padding-bottom:13px;border-bottom:1px solid #e8edf4}
+.equipment-hover-photo-wrap{width:112px;height:88px;flex:0 0 112px;border-radius:11px;overflow:hidden;background:#f1f5f9}
+.equipment-hover-photo{width:100%;height:100%;object-fit:cover}
+.equipment-hover-photo-fallback{height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;color:#94a3b8;font-size:11px}
+.equipment-hover-title-wrap{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.equipment-hover-code{font:700 11px ui-monospace,monospace;color:#2563eb;background:#eff6ff;padding:4px 7px;border-radius:6px}
+.equipment-hover-title{font-size:16px;font-weight:800;line-height:1.3;color:#0f172a;overflow-wrap:anywhere}
+.equipment-hover-status{font-size:10px;font-weight:700;padding:4px 9px;border-radius:999px;background:#dcfce7;color:#166534}
+.equipment-hover-status.is-maintenance{background:#fef3c7;color:#92400e}.equipment-hover-status.is-inactive{background:#f1f5f9;color:#475569}
+.equipment-hover-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding:14px 1px}
+.equipment-hover-grid>div{min-width:0}.equipment-hover-grid small{display:block;font-size:10px;color:#94a3b8;margin-bottom:3px}.equipment-hover-grid strong{display:block;font-size:12px;line-height:1.45;color:#334155;overflow-wrap:anywhere;font-weight:650}
+.equipment-hover-wide{grid-column:1/-1}
+.equipment-hover-actions{display:flex;gap:8px;border-top:1px solid #e8edf4;padding-top:12px}
+.equipment-hover-actions a{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:9px;font-size:11px;font-weight:700;text-decoration:none}
+.equipment-hover-detail-btn{background:#eff6ff;color:#1d4ed8}.equipment-hover-qr-btn{background:#f8fafc;color:#334155;border:1px solid #e2e8f0}
+@media(max-width:520px){.equipment-hover-card{width:calc(100vw - 20px);padding:12px}.equipment-hover-photo-wrap{width:88px;height:76px;flex-basis:88px}.equipment-hover-grid{gap:10px}.equipment-hover-title{font-size:14px}}
+</style>
+
 <script>
-(() => {
-    const preview = document.getElementById('equipmentHoverPreview');
-    if (!preview) return;
-
-    const photo = document.getElementById('equipmentPreviewPhoto');
-    const photoPlaceholder = document.getElementById('equipmentPreviewPhotoPlaceholder');
-    const qr = document.getElementById('equipmentPreviewQr');
-
-    const setText = (id, value) => {
-        const element = document.getElementById(id);
-        if (element) element.textContent = value || '-';
+(function () {
+    const card = document.getElementById('equipmentHoverCard');
+    if (!card || card.dataset.initialized === '1') return;
+    card.dataset.initialized = '1';
+    let activeRow = null;
+    let hideTimer = null;
+    const $ = (id) => document.getElementById(id);
+    const fields = {
+        equipmentHoverCode:'code', equipmentHoverName:'name', equipmentHoverLocation:'location',
+        equipmentHoverYear:'year', equipmentHoverCondition:'condition', equipmentHoverQuantity:'quantity',
+        equipmentHoverSerial:'serial', equipmentHoverPerson:'person', equipmentHoverValue:'value',
+        equipmentHoverSpecification:'specification', equipmentHoverDescription:'description'
     };
-
-    const hide = () => preview.classList.add('hidden');
-
-    document.querySelectorAll('.equipment-preview-trigger').forEach((trigger) => {
-        trigger.addEventListener('mouseenter', (event) => {
-            setText('equipmentPreviewName', trigger.dataset.name);
-            setText('equipmentPreviewCode', trigger.dataset.code);
-            setText('equipmentPreviewLocation', trigger.dataset.location);
-            setText('equipmentPreviewResponsible', trigger.dataset.responsible);
-            setText('equipmentPreviewSpecification', 'Spesifikasi: ' + (trigger.dataset.specification || '-'));
-
-            if (trigger.dataset.photo) {
-                photo.src = trigger.dataset.photo;
-                photo.classList.remove('hidden');
-                photoPlaceholder.classList.add('hidden');
-            } else {
-                photo.removeAttribute('src');
-                photo.classList.add('hidden');
-                photoPlaceholder.classList.remove('hidden');
-            }
-
-            if (trigger.dataset.qr) {
-                qr.src = trigger.dataset.qr;
-                qr.classList.remove('hidden');
-            } else {
-                qr.removeAttribute('src');
-                qr.classList.add('hidden');
-            }
-
-            preview.classList.remove('hidden');
-            position(event);
-        });
-
-        trigger.addEventListener('mousemove', position);
-        trigger.addEventListener('mouseleave', hide);
-    });
-
-    function position(event) {
-        const margin = 8;
-        const previewWidth = preview.offsetWidth || 340;
-        const previewHeight = preview.offsetHeight || 300;
-        let left = event.clientX + 18;
-        let top = event.clientY + 18;
-
-        if (left + previewWidth > window.innerWidth - margin) {
-            left = event.clientX - previewWidth - 18;
-        }
-        if (top + previewHeight > window.innerHeight - margin) {
-            top = window.innerHeight - previewHeight - margin;
-        }
-
-        preview.style.left = Math.max(margin, left) + 'px';
-        preview.style.top = Math.max(margin, top) + 'px';
+    function setText(id, value) { $(id).textContent = value && value.trim() ? value : '-'; }
+    function positionCard(row) {
+        const rect = row.getBoundingClientRect();
+        const width = Math.min(430, window.innerWidth - 24);
+        const height = Math.min(card.offsetHeight || 420, window.innerHeight - 24);
+        let left = rect.right + 12;
+        if (left + width > window.innerWidth - 12) left = rect.left - width - 12;
+        if (left < 12) left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+        let top = rect.top + Math.min(12, rect.height / 2);
+        top = Math.max(12, Math.min(top, window.innerHeight - height - 12));
+        card.style.left = left + 'px';
+        card.style.top = top + 'px';
     }
+    function show(row) {
+        clearTimeout(hideTimer);
+        activeRow = row;
+        Object.entries(fields).forEach(([id, key]) => setText(id, row.dataset[key] || '-'));
+        setText('equipmentHoverGroup', [row.dataset.group, row.dataset.category].filter(v => v && v !== '-').join(' / ') || '-');
+        const status = $('equipmentHoverStatus');
+        status.textContent = row.dataset.status || '-';
+        status.className = 'equipment-hover-status';
+        if ((row.dataset.status || '').toLowerCase().includes('perawatan')) status.classList.add('is-maintenance');
+        if ((row.dataset.status || '').toLowerCase().includes('tidak') || (row.dataset.status || '').toLowerCase().includes('nonaktif')) status.classList.add('is-inactive');
+        const photo = $('equipmentHoverPhoto');
+        const fallback = $('equipmentHoverPhotoFallback');
+        if (row.dataset.photo) {
+            photo.src = row.dataset.photo;
+            photo.style.display = 'block';
+            fallback.style.display = 'none';
+            photo.onerror = () => { photo.style.display = 'none'; fallback.style.display = 'flex'; };
+        } else {
+            photo.removeAttribute('src'); photo.style.display = 'none'; fallback.style.display = 'flex';
+        }
+        $('equipmentHoverDetail').href = row.dataset.detailUrl || row.dataset.href || '#';
+        $('equipmentHoverQr').href = row.dataset.qrUrl || '#';
+        card.classList.add('is-visible');
+        card.setAttribute('aria-hidden', 'false');
+        positionCard(row);
+    }
+    function scheduleHide() {
+        hideTimer = setTimeout(() => {
+            card.classList.remove('is-visible');
+            card.setAttribute('aria-hidden', 'true');
+            activeRow = null;
+        }, 180);
+    }
+    document.querySelectorAll('tr.equipment-hover-row').forEach(row => {
+        row.addEventListener('mouseenter', () => show(row));
+        row.addEventListener('mouseleave', scheduleHide);
+    });
+    card.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    card.addEventListener('mouseleave', scheduleHide);
+    window.addEventListener('scroll', () => { if (activeRow && card.classList.contains('is-visible')) positionCard(activeRow); }, true);
+    window.addEventListener('resize', () => { if (activeRow && card.classList.contains('is-visible')) positionCard(activeRow); });
 })();
 </script>
 
@@ -500,16 +523,6 @@
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm"
             >
 
-        </div>
-
-        {{-- Penanggung Jawab --}}
-        <div>
-            <label class="block text-sm font-semibold text-slate-700 mb-1" for="responsible_person_new">Penanggung Jawab</label>
-            <input id="responsible_person_new" type="text" name="responsible_person" maxlength="150"
-                   placeholder="Nama orang yang bertanggung jawab atas peralatan"
-                   value="{{ old('responsible_person') }}"
-                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm">
-            @error('responsible_person')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
         {{-- Location --}}
