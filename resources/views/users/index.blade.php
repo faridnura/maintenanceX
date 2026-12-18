@@ -5,6 +5,29 @@
 
 @section('content')
 <div class="space-y-6">
+    @if($errors->any())
+        <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+            <strong>Periksa kembali data:</strong>
+            <ul class="list-disc pl-5 mt-1">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
+    @if(session('generated_user_password'))
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 space-y-3">
+            <div class="flex items-start gap-3">
+                <div class="text-emerald-700 font-bold text-lg">✓</div>
+                <div class="flex-1">
+                    <h3 class="font-bold text-emerald-900">Password baru berhasil dibuat</h3>
+                    <p class="text-sm text-emerald-800">Catat atau salin password ini sekarang. Password hanya ditampilkan sekali dan tidak disimpan dalam bentuk teks biasa.</p>
+                </div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-3">
+                <div class="bg-white rounded-xl border border-emerald-100 p-3"><span class="block text-xs text-slate-500 mb-1">Username</span><strong id="generatedUsername" class="text-slate-900">{{ session('generated_username') }}</strong></div>
+                <div class="bg-white rounded-xl border border-emerald-100 p-3"><span class="block text-xs text-slate-500 mb-1">Password baru</span><strong id="generatedPassword" class="font-mono text-slate-900 break-all">{{ session('generated_user_password') }}</strong></div>
+            </div>
+            <button type="button" onclick="navigator.clipboard.writeText('Username: '+document.getElementById('generatedUsername').textContent+'\nPassword: '+document.getElementById('generatedPassword').textContent).then(()=>alert('Username dan password disalin.'))" class="px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold">Salin Username & Password</button>
+        </div>
+    @endif
+
 
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
@@ -27,9 +50,10 @@
             <table class="w-full text-left text-sm text-slate-600">
                 <thead class="bg-slate-50 text-xs text-slate-400 uppercase font-semibold border-b border-slate-100">
                     <tr>
-                        <th class="py-3.5 px-5">User</th>
+                        <th class="py-3.5 px-5">Username / Email</th>
                         <th class="py-3.5 px-5">Peran</th>
                         <th class="py-3.5 px-5">Hak Akses Modul</th>
+                        <th class="py-3.5 px-5">Akun</th>
                         <th class="py-3.5 px-5 text-right">Aksi</th>
                     </tr>
                 </thead>
@@ -79,8 +103,23 @@
                                     </div>
                                 @endif
                             </td>
+                            <td class="py-4 px-5">
+                                <div class="flex flex-col gap-1">
+                                    <span class="inline-flex w-fit items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1">Username tersedia</span>
+                                    <span class="text-[11px] text-slate-400">Password terenkripsi · tidak dapat dilihat</span>
+                                </div>
+                            </td>
                             <td class="py-4 px-5 text-right">
-                                <div class="flex items-center justify-end gap-2">
+                                <div class="flex items-center justify-end gap-2 flex-wrap">
+                                    <form method="POST" action="{{ route('users.password.reset', $u) }}" onsubmit="return confirm('Buat password baru untuk {{ addslashes($u->username) }}? Password lama tidak dapat dipulihkan.')" class="inline">
+                                        @csrf
+                                        <button type="submit" class="px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold rounded-lg transition">Reset Password</button>
+                                    </form>
+                                    <button type="button"
+                                        onclick="openPasswordModal({{ $u->id }}, @js($u->username))"
+                                        class="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold rounded-lg transition">
+                                        Ubah Password
+                                    </button>
                                     <button 
                                         type="button" 
                                         onclick="openEditModal({{ $u->id }}, '{{ $u->role }}', {{ json_encode($u->permissions ?? []) }})"
@@ -102,7 +141,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="py-12 text-center text-slate-400 text-sm">Belum ada pengguna.</td>
+                            <td colspan="5" class="py-12 text-center text-slate-400 text-sm">Belum ada pengguna.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -213,7 +252,51 @@
     </div>
 </div>
 
+
+<!-- Modal Ubah Password Pengguna -->
+<div id="changePasswordModal" class="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this) closePasswordModal()">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div>
+                <h3 class="font-bold text-slate-900 text-lg">Ubah Password Pengguna</h3>
+                <p class="text-xs text-slate-500 mt-1">Atur password baru untuk <strong id="changePasswordUsername"></strong></p>
+            </div>
+            <button type="button" onclick="closePasswordModal()" class="text-slate-400 hover:text-slate-700 text-xl" aria-label="Tutup">&times;</button>
+        </div>
+        <form id="changePasswordForm" method="POST" class="p-6 space-y-4">
+            @csrf
+            <div>
+                <label class="block text-sm font-semibold text-slate-700 mb-1">Password Baru</label>
+                <input type="password" name="password" minlength="8" required autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <p class="text-xs text-slate-400 mt-1">Minimal 8 karakter.</p>
+            </div>
+            <div>
+                <label class="block text-sm font-semibold text-slate-700 mb-1">Konfirmasi Password Baru</label>
+                <input type="password" name="password_confirmation" minlength="8" required autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closePasswordModal()" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-semibold">Batal</button>
+                <button type="submit" onclick="return confirm('Simpan password baru untuk pengguna ini?')" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Simpan Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+    function openPasswordModal(userId, username) {
+        const modal = document.getElementById('changePasswordModal');
+        document.getElementById('changePasswordForm').action = `/users/${userId}/change-password`;
+        document.getElementById('changePasswordUsername').textContent = username;
+        document.getElementById('changePasswordForm').reset();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+    function closePasswordModal() {
+        const modal = document.getElementById('changePasswordModal');
+        modal.classList.remove('flex');
+        modal.classList.add('hidden');
+    }
+
     function openEditModal(userId, role, userPermissions) {
         const form = document.getElementById('editAccessForm');
         form.action = `/users/${userId}/permissions`;

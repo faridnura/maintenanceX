@@ -233,33 +233,78 @@
                             </a>
                         <?php endif; ?>
 
-                        <!-- =================================================
-                             MAINTENANCE
-                        ================================================== -->
+                        <!-- GRUP LAPORAN: TERPISAH DARI MAINTENANCE -->
+                        <?php
+                            $canCreateMaintenanceReport = auth()->user()->can('createReport', \App\Models\MaintenanceRequest::class);
+                            $canReviewMaintenanceReports = auth()->user()->can('reviewAny', \App\Models\MaintenanceRequest::class);
+                            $isReportMenuActive = request()->routeIs('reports.*')
+                                || request()->routeIs('report-queue.*')
+                                || request()->routeIs('cost-validation.*');
+                        ?>
 
-                        
-                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('createReport', \App\Models\MaintenanceRequest::class)): ?>
-                            <a href="<?php echo e(route('reports.index')); ?>"
-                               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all
-                                      <?php echo e(request()->routeIs('reports.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path></svg>
-                                <span>Laporan Kerusakan</span>
-                            </a>
+                        <?php if($canCreateMaintenanceReport || $canReviewMaintenanceReports): ?>
+                            <details class="group w-full" <?php echo e($isReportMenuActive ? 'open' : ''); ?>>
+                                <summary class="flex w-full items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium cursor-pointer list-none <?php echo e($isReportMenuActive ? 'text-white bg-slate-800/70' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                    <span aria-hidden="true" class="w-5 text-center">☷</span>
+                                    <span class="flex-1">Laporan</span>
+                                    <span aria-hidden="true" class="text-xs">⌄</span>
+                                </summary>
+                                <div class="ml-4 mt-1 pl-3 border-l border-slate-700 flex flex-col gap-1">
+                                    <?php if($canCreateMaintenanceReport): ?>
+                                        <a href="<?php echo e(route('reports.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('reports.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                            <span aria-hidden="true" class="w-5 text-center">⚠</span>
+                                            <span>Laporan Kerusakan</span>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if($canReviewMaintenanceReports): ?>
+                                        <a href="<?php echo e(route('report-queue.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('report-queue.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                            <span aria-hidden="true" class="w-5 text-center">⚠</span>
+                                            <span>Antrean Laporan</span>
+                                        </a>
+                                        <a href="<?php echo e(route('cost-validation.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('cost-validation.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                            <span aria-hidden="true" class="w-5 text-center">✓</span>
+                                            <span>Validasi Biaya</span>
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
+                            </details>
                         <?php endif; ?>
-                        <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('reviewAny', \App\Models\MaintenanceRequest::class)): ?>
-                            <a href="<?php echo e(route('report-queue.index')); ?>"
-                               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all
-                                      <?php echo e(request()->routeIs('report-queue.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path></svg>
-                                <span>Antrean Laporan</span>
-                            </a>
-                            <a href="<?php echo e(route('cost-validation.index')); ?>"
-                               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all
-                                      <?php echo e(request()->routeIs('cost-validation.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path></svg>
-                                <span>Validasi Biaya</span>
-                            </a>
+
+                        <!-- GRUP MAINTENANCE: SIBLING TERPISAH DARI GRUP LAPORAN -->
+                        <?php if(auth()->user()->hasPermission('maintenance')): ?>
+                            <?php
+                                $isMaintenanceActive = request()->routeIs('maintenance.*')
+                                    || request()->routeIs('work-orders.*')
+                                    || request()->routeIs('downtime.*');
+                            ?>
+
+                            <details class="group w-full" <?php echo e($isMaintenanceActive ? 'open' : ''); ?>>
+                                <summary class="flex w-full items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium cursor-pointer list-none <?php echo e($isMaintenanceActive ? 'text-white bg-slate-800/70' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                    <span aria-hidden="true" class="w-5 text-center">⌕</span>
+                                    <span class="flex-1">Maintenance</span>
+                                    <span aria-hidden="true" class="text-xs">⌄</span>
+                                </summary>
+                                <div class="ml-4 mt-1 pl-3 border-l border-slate-700 flex flex-col gap-1">
+                                    <a href="<?php echo e(route('maintenance.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('maintenance.index') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                        <span aria-hidden="true" class="w-5 text-center">▢</span>
+                                        <span>Permintaan Perawatan</span>
+                                    </a>
+                                    <a href="<?php echo e(route('maintenance.preventive.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('maintenance.preventive.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                        <span aria-hidden="true" class="w-5 text-center">◷</span>
+                                        <span>Preventive Maintenance</span>
+                                    </a>
+                                    <a href="<?php echo e(route('work-orders.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('work-orders.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                        <span aria-hidden="true" class="w-5 text-center">▤</span>
+                                        <span>Work Order</span>
+                                    </a>
+                                    <a href="<?php echo e(route('downtime.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium <?php echo e(request()->routeIs('downtime.*') ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                        <span aria-hidden="true" class="w-5 text-center">◷</span>
+                                        <span>Downtime Peralatan</span>
+                                    </a>
+                                </div>
+                            </details>
                         <?php endif; ?>
+
                         <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('inspectAny', \App\Models\MaintenanceRequest::class)): ?>
                             <a href="<?php echo e(route('inspections.index')); ?>"
                                class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all
@@ -269,231 +314,7 @@
                             </a>
                         <?php endif; ?>
 
-                        <?php if(auth()->user()->hasPermission('maintenance')): ?>
 
-                            <?php
-
-                                $isMaintenanceActive =
-                                    request()->routeIs('maintenance.*')
-                                    || request()->routeIs('maintenance.preventive.*')
-                                    || request()->routeIs('downtime.*');
-
-                            ?>
-
-
-                            <details
-                                class="group border-none"
-                                <?php echo e($isMaintenanceActive ? 'open' : ''); ?>>
-
-
-                                <summary
-                                    class="flex items-center justify-between
-                                           px-3.5 py-2.5 rounded-xl
-                                           text-sm font-medium transition-all
-                                           cursor-pointer list-none select-none
-                                           text-slate-400
-                                           hover:bg-slate-800/60
-                                           hover:text-white
-                                           <?php echo e($isMaintenanceActive
-                                                ? 'bg-slate-800/40 text-white'
-                                                : ''); ?>">
-
-
-                                    <div class="flex items-center gap-3">
-
-                                        <svg
-                                            class="w-5 h-5"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            viewBox="0 0 24 24">
-
-                                            <path
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                stroke-width="2"
-                                                d="M11 3a8 8 0 100 16 8 8 0 000-16zM21 21l-4.35-4.35">
-                                            </path>
-
-                                        </svg>
-
-
-                                        <span>
-                                            Maintenance
-                                        </span>
-
-                                    </div>
-
-
-                                    <svg
-                                        class="w-4 h-4 transition-transform
-                                               group-open:rotate-180
-                                               text-slate-400"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M19 9l-7 7-7-7">
-                                        </path>
-
-                                    </svg>
-
-                                </summary>
-
-
-
-                                <!-- SUB MENU -->
-
-                                
-                            <div
-                                class="mt-1 ml-3 pl-3
-                                    border-l border-slate-800
-                                    flex flex-col gap-1">
-
-                                <!-- Maintenance Request -->
-
-                                <a
-                                    href="<?php echo e(route('maintenance.index')); ?>"
-                                    class="flex items-center gap-3
-                                        px-3 py-2 rounded-lg
-                                        text-xs font-medium
-                                        transition-all
-                                        <?php echo e(request()->routeIs('maintenance.index')
-                                                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                                : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-
-                                    <svg
-                                        class="w-4 h-4 flex-shrink-0"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a3 3 0 006 0M9 5h6">
-                                        </path>
-
-                                    </svg>
-
-                                    <span>
-                                        Permintaan Perawatan
-                                    </span>
-
-                                </a>
-
-
-                                <!-- Preventive Maintenance -->
-
-                                <a
-                                    href="<?php echo e(route('maintenance.preventive.index')); ?>"
-                                    class="flex items-center gap-3
-                                        px-3 py-2 rounded-lg
-                                        text-xs font-medium
-                                        transition-all
-                                        <?php echo e(request()->routeIs('maintenance.preventive.*')
-                                                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                                : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-
-                                    <svg
-                                        class="w-4 h-4 flex-shrink-0"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z">
-                                        </path>
-
-                                    </svg>
-
-                                    <span>
-                                        Preventive Maintenance
-                                    </span>
-
-                                </a>
-
-
-                                <!-- Work Order -->
-
-                                <a
-                                    href="<?php echo e(route('work-orders.index')); ?>"
-                                    class="flex items-center gap-3
-                                        px-3 py-2 rounded-lg
-                                        text-xs font-medium
-                                        transition-all
-                                        <?php echo e(request()->routeIs('work-orders.*')
-                                                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                                : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-
-                                    <svg
-                                        class="w-4 h-4 flex-shrink-0"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7h-2M9 5a3 3 0 006 0M9 5h6M9 13h6m-6 4h4">
-                                        </path>
-
-                                    </svg>
-
-                                    <span>
-                                        Work Order
-                                    </span>
-
-                                </a>
-
-
-                                <!-- Downtime Equipment -->
-
-                                <a
-                                    href="<?php echo e(route('downtime.index')); ?>"
-                                    class="flex items-center gap-3
-                                        px-3 py-2 rounded-lg
-                                        text-xs font-medium
-                                        transition-all
-                                        <?php echo e(request()->routeIs('downtime.*')
-                                                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                                                : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-
-                                    <svg
-                                        class="w-4 h-4 flex-shrink-0"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-
-                                        <path
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z">
-                                        </path>
-
-                                    </svg>
-
-                                    <span>
-                                        Downtime Peralatan
-                                    </span>
-
-                                </a>
-
-                            </div>
-
-
-                            </details>
-
-                        <?php endif; ?>
 
 
 
@@ -543,51 +364,29 @@
 
 
                         <!-- =================================================
-                             EQUIPMENT
+                             GRUP PERALATAN: EQUIPMENT & LOCATIONS
                         ================================================== -->
-
                         <?php if(auth()->user()->hasPermission('equipment')): ?>
-
-                            <a
-                                href="<?php echo e(route('equipment.index')); ?>"
-                                class="flex items-center gap-3
-                                       px-3.5 py-2.5 rounded-xl
-                                       text-sm font-medium transition-all
-                                       <?php echo e(request()->routeIs('equipment.*') && ! request()->routeIs('equipment.locations*')
-                                            ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
-                                            : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-
-                                <svg
-                                    class="w-5 h-5"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24">
-
-                                    <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M10.5 6h3m-7.5 5h15M6 18h12M8 3h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2z">
-                                    </path>
-
-                                </svg>
-
-                                Peralatan
-
-                            </a>
-
+                            <details class="group space-y-1" <?php echo e(request()->routeIs('equipment.*') ? 'open' : ''); ?>>
+                                <summary class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium cursor-pointer list-none transition-all text-slate-400 hover:bg-slate-800/60 hover:text-white [&::-webkit-details-marker]:hidden">
+                                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                                    <span class="flex-1">Peralatan</span>
+                                    <svg class="w-4 h-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6"></path></svg>
+                                </summary>
+                                <div class="ml-4 mt-1 pl-3 border-l border-slate-700 space-y-1">
+                                    <a href="<?php echo e(route('equipment.index')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all <?php echo e(request()->routeIs('equipment.index') || request()->routeIs('equipment.show') || request()->routeIs('equipment.edit') ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.5 6h3m-7.5 5h15M6 18h12M8 3h8a2 2 0 012 2v14a2 2 0 01-2 2H8a2 2 0 01-2-2V5a2 2 0 012-2z"></path></svg>
+                                        Peralatan
+                                    </a>
+                                    <a href="<?php echo e(route('equipment.locations')); ?>" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all <?php echo e(request()->routeIs('equipment.locations*') ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                        Lokasi Peralatan
+                                    </a>
+                                </div>
+                            </details>
                         <?php endif; ?>
 
 
-
-                        <?php if(auth()->user()->hasPermission('equipment')): ?>
-                            <a href="<?php echo e(route('equipment.locations')); ?>"
-                               class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all
-                                      <?php echo e(request()->routeIs('equipment.locations*') ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' : 'text-slate-400 hover:bg-slate-800/60 hover:text-white'); ?>">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                                Lokasi Peralatan
-                            </a>
-                        <?php endif; ?>
 
                         <!-- =================================================
                              SPAREPARTS

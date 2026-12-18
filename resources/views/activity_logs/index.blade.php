@@ -638,88 +638,89 @@
 
 
                             {{-- =================================================
-                                DETAIL PERUBAHAN
+                                DETAIL PERUBAHAN - RINGKASAN FIELD
                             ================================================== --}}
-                            <td class="py-4 px-4 text-xs">
-
+                            <td class="py-4 px-4 text-xs min-w-[320px]">
                                 @php
-
-                                    $properties = $log->properties;
-
-                                    $oldData = $properties['old'] ?? null;
-
-                                    $newData = $properties['attributes'] ?? null;
-
+                                    $properties = $log->properties ?? collect();
+                                    $oldData = (array) ($properties['old'] ?? []);
+                                    $newData = (array) ($properties['attributes'] ?? []);
+                                    $ignoredFields = ['id', 'created_at', 'updated_at', 'deleted_at', 'password', 'remember_token'];
+                                    $fieldLabels = [
+                                        'name' => 'Nama', 'username' => 'Username', 'email' => 'Email',
+                                        'role' => 'Hak Akses', 'description' => 'Deskripsi', 'equipment_code' => 'Kode Peralatan',
+                                        'code' => 'Kode', 'serial_number' => 'Nomor Seri', 'serial_no' => 'Nomor Seri',
+                                        'asset_no' => 'Nomor Aset', 'location_id' => 'Lokasi', 'location' => 'Lokasi',
+                                        'category' => 'Kategori', 'status' => 'Status', 'condition_rate' => 'Kondisi',
+                                        'quantity' => 'Jumlah', 'unit' => 'Satuan', 'estimated_value' => 'Nilai Taksiran',
+                                        'year_acquired' => 'Tahun Perolehan', 'specification' => 'Spesifikasi',
+                                        'responsible_person' => 'Penanggung Jawab', 'person_in_charge' => 'Penanggung Jawab',
+                                        'phone' => 'Nomor Telepon', 'address' => 'Alamat', 'title' => 'Judul',
+                                        'event' => 'Event', 'log_name' => 'Modul',
+                                    ];
+                                    $allKeys = array_values(array_unique(array_merge(array_keys($oldData), array_keys($newData))));
+                                    $changes = [];
+                                    foreach ($allKeys as $key) {
+                                        if (in_array((string) $key, $ignoredFields, true)) continue;
+                                        $oldExists = array_key_exists($key, $oldData);
+                                        $newExists = array_key_exists($key, $newData);
+                                        $oldValue = $oldExists ? $oldData[$key] : null;
+                                        $newValue = $newExists ? $newData[$key] : null;
+                                        if ($oldExists && $newExists && $oldValue == $newValue) continue;
+                                        $eventName = strtolower((string) ($log->event ?? ''));
+                                        $changeType = !$oldExists || $eventName === 'created' ? 'Ditambahkan' : ((!$newExists || $eventName === 'deleted') ? 'Dihapus' : 'Diubah');
+                                        $formatValue = function ($value, $exists) {
+                                            if (!$exists) return '—';
+                                            if ($value === null || $value === '') return 'Belum diisi';
+                                            if (is_bool($value)) return $value ? 'Ya' : 'Tidak';
+                                            if (is_array($value) || is_object($value)) return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+                                            return (string) $value;
+                                        };
+                                        $changes[] = [
+                                            'label' => $fieldLabels[$key] ?? ucwords(str_replace(['_', '-'], ' ', (string) $key)),
+                                            'old' => $formatValue($oldValue, $oldExists),
+                                            'new' => $formatValue($newValue, $newExists),
+                                            'type' => $changeType,
+                                        ];
+                                    }
+                                    $visibleChanges = array_slice($changes, 0, 2);
                                 @endphp
 
-
-                                @if($oldData || $newData)
-
-                                    <div class="space-y-2 max-w-2xl">
-
-                                        {{-- Before --}}
-                                        @if($oldData)
-
-                                            <div class="bg-red-50
-                                                        border border-red-100
-                                                        rounded-xl p-3">
-
-                                                <div class="font-semibold
-                                                            text-red-700 mb-1">
-
-                                                    Sebelum
-
+                                @if(count($changes))
+                                    <div class="space-y-2 min-w-[260px]">
+                                        @foreach($visibleChanges as $change)
+                                            <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                                                <div class="flex items-center justify-between gap-2 mb-2">
+                                                    <span class="font-semibold text-slate-800">{{ $change['label'] }}</span>
+                                                    <span class="inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $change['type'] === 'Ditambahkan' ? 'bg-emerald-100 text-emerald-700' : ($change['type'] === 'Dihapus' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700') }}">{{ $change['type'] }}</span>
                                                 </div>
-
-                                                <pre class="whitespace-pre-wrap
-                                                            break-words
-                                                            font-mono
-                                                            text-[10px]
-                                                            text-red-600
-                                                            overflow-x-auto">{{ json_encode($oldData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-
-                                            </div>
-
-                                        @endif
-
-
-                                        {{-- After --}}
-                                        @if($newData)
-
-                                            <div class="bg-emerald-50
-                                                        border border-emerald-100
-                                                        rounded-xl p-3">
-
-                                                <div class="font-semibold
-                                                            text-emerald-700 mb-1">
-
-                                                    Sesudah
-
+                                                <div class="grid grid-cols-2 gap-2">
+                                                    <div class="rounded-lg bg-white border border-rose-100 p-2 min-w-0">
+                                                        <div class="text-[9px] font-bold tracking-wide text-rose-600 uppercase mb-1">Sebelum</div>
+                                                        <div class="text-[11px] text-slate-600 break-words whitespace-pre-wrap">{{ $change['old'] }}</div>
+                                                    </div>
+                                                    <div class="rounded-lg bg-white border border-emerald-100 p-2 min-w-0">
+                                                        <div class="text-[9px] font-bold tracking-wide text-emerald-600 uppercase mb-1">Sesudah</div>
+                                                        <div class="text-[11px] text-slate-700 break-words whitespace-pre-wrap">{{ $change['new'] }}</div>
+                                                    </div>
                                                 </div>
-
-                                                <pre class="whitespace-pre-wrap
-                                                            break-words
-                                                            font-mono
-                                                            text-[10px]
-                                                            text-emerald-600
-                                                            overflow-x-auto">{{ json_encode($newData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-
                                             </div>
-
+                                        @endforeach
+                                        @if(count($changes) > 2)
+                                            <button type="button"
+                                                class="activity-change-open inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold text-[11px] px-1 py-1"
+                                                data-changes="{{ e(json_encode($changes, JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT)) }}"
+                                                data-title="{{ e($log->description ?: 'Detail Perubahan') }}">
+                                                Lihat semua {{ count($changes) }} perubahan
+                                                <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.22 7.22a.75.75 0 011.06 0L10 10.94l3.72-3.72a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.22 8.28a.75.75 0 010-1.06z" clip-rule="evenodd"/></svg>
+                                            </button>
                                         @endif
-
+                                        <div class="text-[10px] text-slate-400">{{ count($changes) }} perubahan terdeteksi</div>
                                     </div>
-
                                 @else
-
-                                    <span class="text-slate-400 italic text-xs">
-                                        Tidak ada detail perubahan data.
-                                    </span>
-
+                                    <span class="text-slate-400 italic text-xs">Tidak ada perubahan data utama.</span>
                                 @endif
-
                             </td>
-
                         </tr>
 
                     @empty
@@ -800,5 +801,79 @@
     </div>
 
 </div>
+
+
+{{-- Modal seluruh perubahan Activity Log --}}
+<div id="activityChangesModal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/60 p-3 sm:p-6" aria-hidden="true">
+    <div class="activity-changes-dialog w-full max-w-3xl max-h-[88vh] overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+            <div>
+                <h3 id="activityChangesTitle" class="text-base sm:text-lg font-bold text-slate-900">Detail Semua Perubahan</h3>
+                <p id="activityChangesCount" class="mt-1 text-xs text-slate-500"></p>
+            </div>
+            <button type="button" id="activityChangesClose" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Tutup">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <div id="activityChangesBody" class="max-h-[calc(88vh-82px)] overflow-y-auto space-y-3 p-4 sm:p-6"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modal = document.getElementById('activityChangesModal');
+    if (!modal || modal.dataset.ready === '1') return;
+    modal.dataset.ready = '1';
+    const body = document.getElementById('activityChangesBody');
+    const title = document.getElementById('activityChangesTitle');
+    const count = document.getElementById('activityChangesCount');
+    const closeButton = document.getElementById('activityChangesClose');
+    const close = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); modal.setAttribute('aria-hidden', 'true'); document.body.classList.remove('overflow-hidden'); };
+    const makeValue = (value, color) => {
+        const box = document.createElement('div');
+        box.className = 'min-w-0 rounded-xl border p-3 ' + (color === 'old' ? 'border-rose-100 bg-rose-50/60' : 'border-emerald-100 bg-emerald-50/60');
+        const label = document.createElement('div');
+        label.className = 'mb-1 text-[10px] font-bold uppercase tracking-wide ' + (color === 'old' ? 'text-rose-700' : 'text-emerald-700');
+        label.textContent = color === 'old' ? 'Sebelum' : 'Sesudah';
+        const text = document.createElement('div');
+        text.className = 'whitespace-pre-wrap break-words text-sm text-slate-700';
+        text.textContent = value;
+        box.append(label, text);
+        return box;
+    };
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('.activity-change-open');
+        if (!button) return;
+        let changes = [];
+        try { changes = JSON.parse(button.dataset.changes || '[]'); } catch (_) { return; }
+        body.replaceChildren();
+        title.textContent = button.dataset.title || 'Detail Semua Perubahan';
+        count.textContent = changes.length + ' perubahan terdeteksi';
+        changes.forEach(change => {
+            const card = document.createElement('section');
+            card.className = 'rounded-xl border border-slate-200 bg-white p-3 sm:p-4';
+            const head = document.createElement('div');
+            head.className = 'mb-3 flex flex-wrap items-center justify-between gap-2';
+            const name = document.createElement('h4');
+            name.className = 'text-sm font-bold text-slate-800';
+            name.textContent = change.label || 'Field';
+            const badge = document.createElement('span');
+            badge.className = 'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (change.type === 'Ditambahkan' ? 'bg-emerald-100 text-emerald-700' : (change.type === 'Dihapus' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'));
+            badge.textContent = change.type || 'Diubah';
+            head.append(name, badge);
+            const values = document.createElement('div');
+            values.className = 'grid grid-cols-1 gap-2 sm:grid-cols-2';
+            values.append(makeValue(change.old ?? '—', 'old'), makeValue(change.new ?? '—', 'new'));
+            card.append(head, values);
+            body.append(card);
+        });
+        modal.classList.remove('hidden'); modal.classList.add('flex'); modal.setAttribute('aria-hidden', 'false'); document.body.classList.add('overflow-hidden');
+        closeButton.focus();
+    });
+    closeButton.addEventListener('click', close);
+    modal.addEventListener('click', event => { if (event.target === modal) close(); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
+})();
+</script>
 
 @endsection

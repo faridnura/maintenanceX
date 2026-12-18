@@ -143,7 +143,7 @@
 
                     <tr
                         class="equipment-hover-row hover:bg-blue-50/60 transition cursor-pointer"
-                        onclick="if (!event.target.closest('a,button,form,input,select')) window.location.href = this.dataset.href"
+                        onclick="if (!event.target.closest('a,button,form,input,select')) openEquipmentDetail(this)"
                         data-href="{{ route('equipment.show', $e) }}"
                         data-code="{{ $e->equipment_code }}"
                         data-name="{{ $e->name }}"
@@ -171,11 +171,11 @@
 
                         {{-- Equipment Name --}}
                         <td class="py-4 px-5 font-semibold text-slate-800">
-                            <a href="{{ route('equipment.show', $e) }}"
-                               class="text-slate-800 hover:text-blue-700 hover:underline underline-offset-4 transition"
+                            <button type="button" onclick="openEquipmentDetail(this.closest('tr'))"
+                               class="text-left text-slate-800 hover:text-blue-700 hover:underline underline-offset-4 transition"
                                title="Lihat detail {{ $e->name }}">
                                 {{ $e->name }}
-                            </a>
+                            </button>
                             @if($e->asset_group || $e->category || $e->specification)
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
                                     @if($e->asset_group)
@@ -239,12 +239,10 @@
                             <div class="flex items-center justify-end gap-2">
 
                                 {{-- Detail --}}
-                                <a
-                                    href="{{ route('equipment.show', $e) }}"
-                                    class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg transition"
-                                >
+                                <button type="button" onclick="openEquipmentDetail(this.closest('tr'))"
+                                    class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg transition">
                                     Detail
-                                </a>
+                                </button>
 
                                 {{-- Edit --}}
                                 <a
@@ -255,13 +253,10 @@
                                 </a>
 
                                 {{-- QR Code --}}
-                                <a
-                                    href="{{ route('equipment.qr', $e) }}"
-                                    target="_blank"
-                                    class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition"
-                                >
+                                <button type="button" onclick="openEquipmentQr(this.closest('tr'))"
+                                    class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition">
                                     Kode QR
-                                </a>
+                                </button>
 
                                 {{-- Delete --}}
                                 <form
@@ -349,8 +344,8 @@
         <div class="equipment-hover-wide"><small>Deskripsi</small><strong id="equipmentHoverDescription"></strong></div>
     </div>
     <div class="equipment-hover-actions">
-        <a id="equipmentHoverDetail" href="#" class="equipment-hover-detail-btn">Lihat Detail</a>
-        <a id="equipmentHoverQr" href="#" target="_blank" rel="noopener" class="equipment-hover-qr-btn">Kode QR</a>
+        <button type="button" id="equipmentHoverDetail" class="equipment-hover-detail-btn">Lihat Detail</button>
+        <button type="button" id="equipmentHoverQr" class="equipment-hover-qr-btn">Kode QR</button>
     </div>
 </div>
 
@@ -370,7 +365,7 @@
 .equipment-hover-grid>div{min-width:0}.equipment-hover-grid small{display:block;font-size:10px;color:#94a3b8;margin-bottom:3px}.equipment-hover-grid strong{display:block;font-size:12px;line-height:1.45;color:#334155;overflow-wrap:anywhere;font-weight:650}
 .equipment-hover-wide{grid-column:1/-1}
 .equipment-hover-actions{display:flex;gap:8px;border-top:1px solid #e8edf4;padding-top:12px}
-.equipment-hover-actions a{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:9px;font-size:11px;font-weight:700;text-decoration:none}
+.equipment-hover-actions a,.equipment-hover-actions button{display:inline-flex;cursor:pointer;border:0;align-items:center;justify-content:center;padding:8px 12px;border-radius:9px;font-size:11px;font-weight:700;text-decoration:none}
 .equipment-hover-detail-btn{background:#eff6ff;color:#1d4ed8}.equipment-hover-qr-btn{background:#f8fafc;color:#334155;border:1px solid #e2e8f0}
 @media(max-width:520px){.equipment-hover-card{width:calc(100vw - 20px);padding:12px}.equipment-hover-photo-wrap{width:88px;height:76px;flex-basis:88px}.equipment-hover-grid{gap:10px}.equipment-hover-title{font-size:14px}}
 </style>
@@ -422,8 +417,8 @@
         } else {
             photo.removeAttribute('src'); photo.style.display = 'none'; fallback.style.display = 'flex';
         }
-        $('equipmentHoverDetail').href = row.dataset.detailUrl || row.dataset.href || '#';
-        $('equipmentHoverQr').href = row.dataset.qrUrl || '#';
+        $('equipmentHoverDetail').onclick = () => openEquipmentDetail(row);
+        $('equipmentHoverQr').onclick = () => openEquipmentQr(row);
         card.classList.add('is-visible');
         card.setAttribute('aria-hidden', 'false');
         positionCard(row);
@@ -444,6 +439,63 @@
     window.addEventListener('scroll', () => { if (activeRow && card.classList.contains('is-visible')) positionCard(activeRow); }, true);
     window.addEventListener('resize', () => { if (activeRow && card.classList.contains('is-visible')) positionCard(activeRow); });
 })();
+</script>
+
+{{-- Modal Detail Peralatan: tetap di halaman daftar --}}
+<div id="equipmentDetailModal" class="fixed inset-0 z-[10000] hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-6" onclick="if(event.target===this) closeEquipmentModal('equipmentDetailModal')" aria-hidden="true">
+  <section class="w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-2xl bg-white shadow-2xl flex flex-col" role="dialog" aria-modal="true" aria-labelledby="equipmentDetailTitle">
+    <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+      <div><p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Maintenance X</p><h2 id="equipmentDetailTitle" class="text-lg sm:text-xl font-bold text-slate-900">Detail Peralatan</h2></div>
+      <button type="button" onclick="closeEquipmentModal('equipmentDetailModal')" class="rounded-xl p-2 text-slate-500 hover:bg-slate-100" aria-label="Tutup">✕</button>
+    </header>
+    <div class="overflow-y-auto p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row gap-5 items-start">
+        <div class="w-full sm:w-52 h-44 sm:h-40 shrink-0 overflow-hidden rounded-xl bg-slate-100 flex items-center justify-center"><img id="equipmentDetailPhoto" src="" alt="Foto peralatan" class="hidden h-full w-full object-cover"><span id="equipmentDetailPhotoFallback" class="text-sm text-slate-400">Foto belum tersedia</span></div>
+        <div class="min-w-0 flex-1"><span id="equipmentDetailCode" class="inline-flex rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700"></span><h3 id="equipmentDetailName" class="mt-2 text-2xl font-bold text-slate-900 break-words"></h3><span id="equipmentDetailStatus" class="mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700"></span></div>
+      </div>
+      <div class="mt-6"><h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">Informasi Umum</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="equipmentDetailFields"></div></div>
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-semibold text-slate-400">SPESIFIKASI</p><p id="equipmentDetailSpecification" class="mt-1 text-sm font-semibold text-slate-800 whitespace-pre-wrap"></p></div><div class="rounded-xl bg-slate-50 p-4"><p class="text-xs font-semibold text-slate-400">DESKRIPSI</p><p id="equipmentDetailDescription" class="mt-1 text-sm text-slate-700 whitespace-pre-wrap"></p></div></div>
+    </div>
+    <footer class="flex justify-end gap-2 border-t border-slate-200 px-5 py-4"><button type="button" onclick="closeEquipmentModal('equipmentDetailModal')" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tutup</button></footer>
+  </section>
+</div>
+
+{{-- Modal QR Code Peralatan --}}
+<div id="equipmentQrModal" class="fixed inset-0 z-[10001] hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3" onclick="if(event.target===this) closeEquipmentModal('equipmentQrModal')" aria-hidden="true">
+  <section class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="equipmentQrTitle">
+    <header class="flex items-center justify-between border-b border-slate-200 px-5 py-4"><h2 id="equipmentQrTitle" class="text-lg font-bold text-slate-900">QR Code Peralatan</h2><button type="button" onclick="closeEquipmentModal('equipmentQrModal')" class="rounded-xl p-2 text-slate-500 hover:bg-slate-100" aria-label="Tutup">✕</button></header>
+    <div class="p-6 text-center"><div class="mx-auto flex h-64 w-64 max-w-full items-center justify-center rounded-xl border border-slate-100 bg-white p-3"><img id="equipmentQrImage" src="" alt="QR Code peralatan" class="max-h-full max-w-full"></div><p id="equipmentQrCode" class="mt-4 font-mono text-sm font-bold text-slate-800"></p><p id="equipmentQrName" class="mt-1 text-sm text-slate-500"></p></div>
+    <footer class="flex flex-wrap justify-center gap-2 border-t border-slate-200 px-5 py-4"><a id="equipmentQrDownload" href="#" download class="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Unduh QR</a><button type="button" onclick="printEquipmentQr()" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cetak QR</button><button type="button" onclick="closeEquipmentModal('equipmentQrModal')" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tutup</button></footer>
+  </section>
+</div>
+
+<script>
+function openEquipmentDetail(row) {
+  if (!row) return;
+  const d = row.dataset;
+  const put = (id, value) => { const el=document.getElementById(id); if(el) el.textContent=(value && String(value).trim()) ? value : '-'; };
+  put('equipmentDetailCode',d.code); put('equipmentDetailName',d.name); put('equipmentDetailStatus',d.status);
+  put('equipmentDetailSpecification',d.specification); put('equipmentDetailDescription',d.description);
+  const photo=document.getElementById('equipmentDetailPhoto'), fallback=document.getElementById('equipmentDetailPhotoFallback');
+  if(d.photo){ photo.src=d.photo; photo.classList.remove('hidden'); fallback.classList.add('hidden'); photo.onerror=()=>{photo.classList.add('hidden');fallback.classList.remove('hidden');}; }
+  else {photo.removeAttribute('src');photo.classList.add('hidden');fallback.classList.remove('hidden');}
+  const fields=[['Lokasi',d.location],['Tahun',d.year],['Kondisi',d.condition],['Jumlah',d.quantity],['Nomor Seri / No. Aset',d.serial],['Penanggung Jawab',d.person],['Kelompok',d.group],['Kategori',d.category],['Nilai Taksiran',d.value]];
+  document.getElementById('equipmentDetailFields').innerHTML=fields.map(([label,value])=>`<div class="rounded-xl border border-slate-200 p-3"><p class="text-xs text-slate-400">${escapeEquipmentText(label)}</p><p class="mt-1 text-sm font-semibold text-slate-800 break-words">${escapeEquipmentText(value || '-')}</p></div>`).join('');
+  showEquipmentModal('equipmentDetailModal');
+}
+function openEquipmentQr(row) {
+  if (!row) return; const d=row.dataset; const url=d.qrUrl;
+  document.getElementById('equipmentQrImage').src=url;
+  document.getElementById('equipmentQrDownload').href=url;
+  document.getElementById('equipmentQrCode').textContent=d.code || '';
+  document.getElementById('equipmentQrName').textContent=d.name || '';
+  showEquipmentModal('equipmentQrModal');
+}
+function escapeEquipmentText(value){return String(value ?? '-').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function showEquipmentModal(id){const el=document.getElementById(id);el.classList.remove('hidden');el.classList.add('flex');el.setAttribute('aria-hidden','false');document.body.classList.add('overflow-hidden');}
+function closeEquipmentModal(id){const el=document.getElementById(id);if(!el)return;el.classList.add('hidden');el.classList.remove('flex');el.setAttribute('aria-hidden','true');if(!document.querySelector('#equipmentDetailModal.flex, #equipmentQrModal.flex'))document.body.classList.remove('overflow-hidden');}
+function printEquipmentQr(){const img=document.getElementById('equipmentQrImage');const code=document.getElementById('equipmentQrCode').textContent;const name=document.getElementById('equipmentQrName').textContent;const w=window.open('','_blank','width=600,height=700');if(!w)return;w.document.write(`<html><head><title>QR ${escapeEquipmentText(code)}</title><style>body{font-family:Arial;text-align:center;padding:40px}img{width:280px;height:280px;object-fit:contain}</style></head><body><h2>${escapeEquipmentText(code)}</h2><p>${escapeEquipmentText(name)}</p><img src="${img.src}" onload="window.print()"></body></html>`);w.document.close();}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEquipmentModal('equipmentDetailModal');closeEquipmentModal('equipmentQrModal');}});
 </script>
 
 {{-- Add Equipment Modal --}}
