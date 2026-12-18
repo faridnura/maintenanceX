@@ -18,7 +18,7 @@
         </div>
     <?php endif; ?>
 
-    <form method="POST" action="<?php echo e(route('equipment.update', $equipment)); ?>"
+    <form method="POST" enctype="multipart/form-data" action="<?php echo e(route('equipment.update', $equipment)); ?>"
           class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
         <?php echo csrf_field(); ?>
         <?php echo method_field('PUT'); ?>
@@ -40,21 +40,6 @@ unset($__errorArgs, $__bag); ?>
             <label class="<?php echo e($label); ?>" for="name">Nama</label>
             <input id="name" name="name" required maxlength="255" value="<?php echo e(old('name', $equipment->name)); ?>" class="<?php echo e($input); ?>">
             <?php $__errorArgs = ['name'];
-$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
-if ($__bag->has($__errorArgs[0])) :
-if (isset($message)) { $__messageOriginal = $message; }
-$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600 mt-1"><?php echo e($message); ?></p><?php unset($message);
-if (isset($__messageOriginal)) { $message = $__messageOriginal; }
-endif;
-unset($__errorArgs, $__bag); ?>
-        </div>
-
-        <div>
-            <label class="<?php echo e($label); ?>" for="responsible_person">Penanggung Jawab</label>
-            <input id="responsible_person" name="responsible_person" maxlength="150"
-                   value="<?php echo e(old('responsible_person', $equipment->responsible_person)); ?>"
-                   placeholder="Nama orang yang bertanggung jawab atas peralatan" class="<?php echo e($input); ?>">
-            <?php $__errorArgs = ['responsible_person'];
 $__bag = $errors->getBag($__errorArgs[1] ?? 'default');
 if ($__bag->has($__errorArgs[0])) :
 if (isset($message)) { $__messageOriginal = $message; }
@@ -125,6 +110,29 @@ $message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600 mt-
 if (isset($__messageOriginal)) { $message = $__messageOriginal; }
 endif;
 unset($__errorArgs, $__bag); ?>
+        </div>
+
+        <div class="border border-slate-200 rounded-xl p-4 space-y-3">
+            <label class="<?php echo e($label); ?>" for="photo">Foto Peralatan</label>
+            <?php if($equipment->photo_path): ?>
+                <button type="button" onclick="openEquipmentPhoto('<?php echo e(asset('storage/' . $equipment->photo_path)); ?>')" class="block text-left group">
+                    <img src="<?php echo e(asset('storage/' . $equipment->photo_path)); ?>" alt="Foto <?php echo e($equipment->name); ?>" class="w-44 h-32 object-cover rounded-lg border border-slate-200 group-hover:opacity-90">
+                    <span class="text-xs text-blue-600 mt-1 inline-block">Klik foto untuk preview</span>
+                </button>
+            <?php else: ?>
+                <p class="text-xs text-slate-500">Belum ada foto yang diunggah.</p>
+            <?php endif; ?>
+            <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="<?php echo e($input); ?>">
+            <p class="text-xs text-slate-500">Format JPG, JPEG, PNG, atau WEBP. Maksimal 4 MB. Unggah foto baru untuk mengganti foto lama.</p>
+            <?php $__errorArgs = ['photo'];
+$__bag = $errors->getBag($__errorArgs[1] ?? 'default');
+if ($__bag->has($__errorArgs[0])) :
+if (isset($message)) { $__messageOriginal = $message; }
+$message = $__bag->first($__errorArgs[0]); ?><p class="text-xs text-rose-600 mt-1"><?php echo e($message); ?></p><?php unset($message);
+if (isset($__messageOriginal)) { $message = $__messageOriginal; }
+endif;
+unset($__errorArgs, $__bag); ?>
+            <img id="newPhotoPreview" class="hidden max-w-xs max-h-48 rounded-lg border border-slate-200 object-contain" alt="Preview foto baru">
         </div>
 
         <div>
@@ -270,6 +278,31 @@ unset($__errorArgs, $__bag); ?>
         </div>
     </form>
 </div>
+<div id="equipmentPhotoModal" class="hidden fixed inset-0 z-[100] bg-black/90 items-center justify-center p-4" onclick="if(event.target===this) closeEquipmentPhoto()">
+    <button type="button" onclick="closeEquipmentPhoto()" class="absolute top-4 right-5 text-white text-3xl" aria-label="Tutup">&times;</button>
+    <div class="w-full max-w-6xl flex flex-col items-center gap-4">
+        <div class="w-full h-[70vh] overflow-hidden flex items-center justify-center">
+            <img id="equipmentPhotoModalImage" src="" alt="Preview foto peralatan" class="max-w-full max-h-full object-contain transition-transform duration-150" style="transform:scale(1)">
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="changeEquipmentZoom(-0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">− Zoom Out</button>
+            <span id="equipmentZoomLabel" class="text-white text-sm min-w-14 text-center">100%</span>
+            <button type="button" onclick="changeEquipmentZoom(0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">+ Zoom In</button>
+            <button type="button" onclick="resetEquipmentZoom()" class="px-4 py-2 rounded-lg bg-slate-700 text-white font-semibold">Reset</button>
+        </div>
+    </div>
+</div>
+<script>
+let equipmentZoom = 1;
+function openEquipmentPhoto(src){const m=document.getElementById('equipmentPhotoModal');document.getElementById('equipmentPhotoModalImage').src=src;m.classList.remove('hidden');m.classList.add('flex');resetEquipmentZoom();document.body.classList.add('overflow-hidden');}
+function closeEquipmentPhoto(){const m=document.getElementById('equipmentPhotoModal');m.classList.add('hidden');m.classList.remove('flex');document.body.classList.remove('overflow-hidden');}
+function changeEquipmentZoom(step){equipmentZoom=Math.min(4,Math.max(.4,equipmentZoom+step));applyEquipmentZoom();}
+function resetEquipmentZoom(){equipmentZoom=1;applyEquipmentZoom();}
+function applyEquipmentZoom(){document.getElementById('equipmentPhotoModalImage').style.transform=`scale(${equipmentZoom})`;document.getElementById('equipmentZoomLabel').textContent=Math.round(equipmentZoom*100)+'%';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEquipmentPhoto();});
+document.getElementById('photo')?.addEventListener('change',e=>{const f=e.target.files[0],img=document.getElementById('newPhotoPreview');if(!f){img.classList.add('hidden');return;}img.src=URL.createObjectURL(f);img.classList.remove('hidden');});
+document.getElementById('equipmentPhotoModal')?.addEventListener('wheel',e=>{e.preventDefault();changeEquipmentZoom(e.deltaY < 0 ? 0.1 : -0.1);},{passive:false});
+</script>
 <?php $__env->stopSection(); ?>
 
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\laragon\www\ksp04\resources\views/equipment/edit.blade.php ENDPATH**/ ?>

@@ -20,7 +20,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('equipment.update', $equipment) }}"
+    <form method="POST" enctype="multipart/form-data" action="{{ route('equipment.update', $equipment) }}"
           class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
         @csrf
         @method('PUT')
@@ -35,14 +35,6 @@
             <label class="{{ $label }}" for="name">Nama</label>
             <input id="name" name="name" required maxlength="255" value="{{ old('name', $equipment->name) }}" class="{{ $input }}">
             @error('name')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
-        </div>
-
-        <div>
-            <label class="{{ $label }}" for="responsible_person">Penanggung Jawab</label>
-            <input id="responsible_person" name="responsible_person" maxlength="150"
-                   value="{{ old('responsible_person', $equipment->responsible_person) }}"
-                   placeholder="Nama orang yang bertanggung jawab atas peralatan" class="{{ $input }}">
-            @error('responsible_person')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
         @php
@@ -78,6 +70,22 @@
                 @endforeach
             </select>
             @error('status')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
+        </div>
+
+        <div class="border border-slate-200 rounded-xl p-4 space-y-3">
+            <label class="{{ $label }}" for="photo">Foto Peralatan</label>
+            @if($equipment->photo_path)
+                <button type="button" onclick="openEquipmentPhoto('{{ asset('storage/' . $equipment->photo_path) }}')" class="block text-left group">
+                    <img src="{{ asset('storage/' . $equipment->photo_path) }}" alt="Foto {{ $equipment->name }}" class="w-44 h-32 object-cover rounded-lg border border-slate-200 group-hover:opacity-90">
+                    <span class="text-xs text-blue-600 mt-1 inline-block">Klik foto untuk preview</span>
+                </button>
+            @else
+                <p class="text-xs text-slate-500">Belum ada foto yang diunggah.</p>
+            @endif
+            <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="{{ $input }}">
+            <p class="text-xs text-slate-500">Format JPG, JPEG, PNG, atau WEBP. Maksimal 4 MB. Unggah foto baru untuk mengganti foto lama.</p>
+            @error('photo')<p class="text-xs text-rose-600 mt-1">{{ $message }}</p>@enderror
+            <img id="newPhotoPreview" class="hidden max-w-xs max-h-48 rounded-lg border border-slate-200 object-contain" alt="Preview foto baru">
         </div>
 
         <div>
@@ -153,4 +161,29 @@
         </div>
     </form>
 </div>
+<div id="equipmentPhotoModal" class="hidden fixed inset-0 z-[100] bg-black/90 items-center justify-center p-4" onclick="if(event.target===this) closeEquipmentPhoto()">
+    <button type="button" onclick="closeEquipmentPhoto()" class="absolute top-4 right-5 text-white text-3xl" aria-label="Tutup">&times;</button>
+    <div class="w-full max-w-6xl flex flex-col items-center gap-4">
+        <div class="w-full h-[70vh] overflow-hidden flex items-center justify-center">
+            <img id="equipmentPhotoModalImage" src="" alt="Preview foto peralatan" class="max-w-full max-h-full object-contain transition-transform duration-150" style="transform:scale(1)">
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="changeEquipmentZoom(-0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">− Zoom Out</button>
+            <span id="equipmentZoomLabel" class="text-white text-sm min-w-14 text-center">100%</span>
+            <button type="button" onclick="changeEquipmentZoom(0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">+ Zoom In</button>
+            <button type="button" onclick="resetEquipmentZoom()" class="px-4 py-2 rounded-lg bg-slate-700 text-white font-semibold">Reset</button>
+        </div>
+    </div>
+</div>
+<script>
+let equipmentZoom = 1;
+function openEquipmentPhoto(src){const m=document.getElementById('equipmentPhotoModal');document.getElementById('equipmentPhotoModalImage').src=src;m.classList.remove('hidden');m.classList.add('flex');resetEquipmentZoom();document.body.classList.add('overflow-hidden');}
+function closeEquipmentPhoto(){const m=document.getElementById('equipmentPhotoModal');m.classList.add('hidden');m.classList.remove('flex');document.body.classList.remove('overflow-hidden');}
+function changeEquipmentZoom(step){equipmentZoom=Math.min(4,Math.max(.4,equipmentZoom+step));applyEquipmentZoom();}
+function resetEquipmentZoom(){equipmentZoom=1;applyEquipmentZoom();}
+function applyEquipmentZoom(){document.getElementById('equipmentPhotoModalImage').style.transform=`scale(${equipmentZoom})`;document.getElementById('equipmentZoomLabel').textContent=Math.round(equipmentZoom*100)+'%';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEquipmentPhoto();});
+document.getElementById('photo')?.addEventListener('change',e=>{const f=e.target.files[0],img=document.getElementById('newPhotoPreview');if(!f){img.classList.add('hidden');return;}img.src=URL.createObjectURL(f);img.classList.remove('hidden');});
+document.getElementById('equipmentPhotoModal')?.addEventListener('wheel',e=>{e.preventDefault();changeEquipmentZoom(e.deltaY < 0 ? 0.1 : -0.1);},{passive:false});
+</script>
 @endsection
