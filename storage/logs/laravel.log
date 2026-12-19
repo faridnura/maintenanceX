@@ -44823,5 +44823,12 @@ Stack trace:
 #41 C:/laragon/www/ksp04/artisan(12): Illuminate/Foundation/Application->handleCommand(Object(Symfony/Component/Console/Input/ArgvInput))
 #42 {main}
 "} 
+<<<<<<< HEAD
+[2026-12-18 20:02:11] local.ERROR: Maximum execution time of 30 seconds exceeded {"userId":2,"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): Maximum execution time of 30 seconds exceeded at C:/laragon/www/ksp04/storage/framework/views/e205dc742fc7b9ba14f0a080e998910f.php:1)
+[stacktrace]
+#0 {main}
+"} 
+=======
 =======
 >>>>>>> origin/main
+>>>>>>> cd602dee4dccc058c83145f12ac7a1765d0861f7

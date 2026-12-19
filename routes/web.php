@@ -602,6 +602,16 @@ Route::middleware('auth')->group(function () {
             '/users/{user}/permissions',
             [UserController::class, 'updatePermissions']
         )->name('users.permissions');
+
+        Route::post(
+            '/users/{user}/reset-password',
+            [UserController::class, 'resetPassword']
+        )->name('users.password.reset');
+
+        Route::post(
+            '/users/{user}/change-password',
+            [UserController::class, 'changePassword']
+        )->name('users.password.change');
         });
 
         Route::middleware('auth')->group(function () {

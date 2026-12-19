@@ -129,4 +129,48 @@ class UserController extends Controller
 
         return redirect()->back()->with('success', 'User berhasil dihapus.');
     }
+
+    /**
+     * Buat password baru acak. Password lama tidak dapat dibaca karena disimpan sebagai hash.
+     * Password baru hanya ditampilkan sekali melalui flash session.
+     */
+    public function resetPassword(User $user)
+    {
+        if ($user->id === auth()->id()) {
+            return redirect()->back()->with('error', 'Gunakan fitur ubah password akun sendiri untuk akun yang sedang digunakan.');
+        }
+
+        if ($user->role === 'SUPERADMIN' && ! $this->isSuperadmin()) {
+            abort(403, 'Hanya SUPERADMIN yang dapat mereset password akun SUPERADMIN.');
+        }
+
+        $newPassword = \Illuminate\Support\Str::random(14);
+        $user->forceFill(['password' => Hash::make($newPassword)])->save();
+
+        return redirect()->route('users.index')
+            ->with('success', 'Password pengguna berhasil direset.')
+            ->with('generated_username', $user->username)
+            ->with('generated_user_password', $newPassword);
+    }
+
+
+    /** Administrator mengganti password pengguna dengan password yang ditentukan sendiri. */
+    public function changePassword(Request $request, User $user)
+    {
+        if ($user->role === 'SUPERADMIN' && ! $this->isSuperadmin()) {
+            abort(403, 'Hanya SUPERADMIN yang dapat mengubah password akun SUPERADMIN.');
+        }
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'password.required' => 'Password baru wajib diisi.',
+            'password.min' => 'Password minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi password tidak sama.',
+        ]);
+
+        $user->forceFill(['password' => Hash::make($validated['password'])])->save();
+
+        return redirect()->route('users.index')->with('success', 'Password untuk pengguna ' . $user->username . ' berhasil diubah.');
+    }
 }
