@@ -162,7 +162,7 @@
                             class="inline-block"
                         >
 
-                            <img
+                            <img data-popup
                                 src="{{ asset('storage/' . $ticket->image_proof) }}"
                                 alt="Bukti Kerusakan"
                                 class="h-48 w-auto rounded-xl object-cover
