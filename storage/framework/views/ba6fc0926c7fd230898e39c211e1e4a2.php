@@ -1,3 +1,5 @@
+
+
 <?php $__env->startSection('title', 'Peralatan - Maintenance X'); ?>
 
 <?php $__env->startSection('page_title', 'Peralatan'); ?>
@@ -33,7 +35,6 @@
     </div>
 
 </div>
-<<<<<<< HEAD
 
 
 <form method="GET" action="<?php echo e(route('equipment.index')); ?>" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3">
@@ -331,7 +332,7 @@
 <div id="equipmentHoverCard" class="equipment-hover-card" aria-hidden="true">
     <div class="equipment-hover-head">
         <div class="equipment-hover-photo-wrap">
-            <img id="equipmentHoverPhoto" src="" alt="Foto peralatan" class="equipment-hover-photo" style="display:none">
+            <img data-popup id="equipmentHoverPhoto" src="" alt="Foto peralatan" class="equipment-hover-photo" style="display:none">
             <div id="equipmentHoverPhotoFallback" class="equipment-hover-photo-fallback">Foto belum tersedia</div>
         </div>
         <div class="equipment-hover-title-wrap">
@@ -434,6 +435,7 @@
     }
     function scheduleHide() {
         hideTimer = setTimeout(() => {
+            if (document.querySelector('.pp')) return; // popup foto masih terbuka
             card.classList.remove('is-visible');
             card.setAttribute('aria-hidden', 'true');
             activeRow = null;
@@ -445,6 +447,7 @@
     });
     card.addEventListener('mouseenter', () => clearTimeout(hideTimer));
     card.addEventListener('mouseleave', scheduleHide);
+    window.addEventListener('pp:close', () => { if (!card.matches(':hover')) scheduleHide(); });
     window.addEventListener('scroll', () => { if (activeRow && card.classList.contains('is-visible')) positionCard(activeRow); }, true);
     window.addEventListener('resize', () => { if (activeRow && card.classList.contains('is-visible')) positionCard(activeRow); });
 })();
@@ -459,7 +462,7 @@
     </header>
     <div class="overflow-y-auto p-5 sm:p-6">
       <div class="flex flex-col sm:flex-row gap-5 items-start">
-        <div class="w-full sm:w-52 h-44 sm:h-40 shrink-0 overflow-hidden rounded-xl bg-slate-100 flex items-center justify-center"><img id="equipmentDetailPhoto" src="" alt="Foto peralatan" class="hidden h-full w-full object-cover"><span id="equipmentDetailPhotoFallback" class="text-sm text-slate-400">Foto belum tersedia</span></div>
+        <div class="w-full sm:w-52 h-44 sm:h-40 shrink-0 overflow-hidden rounded-xl bg-slate-100 flex items-center justify-center"><img data-popup tabindex="0" id="equipmentDetailPhoto" src="" alt="Foto peralatan" class="hidden h-full w-full object-cover"><span id="equipmentDetailPhotoFallback" class="text-sm text-slate-400">Foto belum tersedia</span></div>
         <div class="min-w-0 flex-1"><span id="equipmentDetailCode" class="inline-flex rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700"></span><h3 id="equipmentDetailName" class="mt-2 text-2xl font-bold text-slate-900 break-words"></h3><span id="equipmentDetailStatus" class="mt-3 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700"></span></div>
       </div>
       <div class="mt-6"><h3 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-500">Informasi Umum</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="equipmentDetailFields"></div></div>
@@ -541,6 +544,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEquipmentModal
         </button>
 
     </div>
+
 
     
     <form
@@ -728,6 +732,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeEquipmentModal
 </div>
 
 <?php $__env->stopSection(); ?>
+
 <?php echo $__env->make('layouts.app', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH C:\laragon\www\ksp04\resources\views/equipment/index.blade.php ENDPATH**/ ?>
-=======
->>>>>>> cd602dee4dccc058c83145f12ac7a1765d0861f7

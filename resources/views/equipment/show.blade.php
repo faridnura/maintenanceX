@@ -68,8 +68,8 @@
             @endif
         </div>
         @if($equipment->photo_path)
-            <button type="button" onclick="openEquipmentPhoto('{{ asset('storage/' . $equipment->photo_path) }}')" class="group block text-left">
-                <img src="{{ asset('storage/' . $equipment->photo_path) }}" alt="Foto {{ $equipment->name }}" class="max-h-80 max-w-full rounded-xl object-contain border border-slate-200 group-hover:opacity-90 transition">
+            <button type="button" class="group block text-left">
+                <img data-popup src="{{ asset('storage/' . $equipment->photo_path) }}" alt="Foto {{ $equipment->name }}" class="max-h-80 max-w-full rounded-xl object-contain border border-slate-200 group-hover:opacity-90 transition">
                 <span class="mt-2 inline-flex items-center gap-1 text-xs text-blue-600"><span>⌕</span> Klik foto untuk memperbesar</span>
             </button>
         @else
@@ -269,29 +269,5 @@
         </div>
     </div>
 </div>
-<div id="equipmentPhotoModal" class="hidden fixed inset-0 z-[100] bg-black/90 items-center justify-center p-4" onclick="if(event.target===this) closeEquipmentPhoto()">
-    <button type="button" onclick="closeEquipmentPhoto()" class="absolute top-4 right-5 text-white text-3xl" aria-label="Tutup">&times;</button>
-    <div class="w-full max-w-6xl flex flex-col items-center gap-4">
-        <div class="w-full h-[72vh] overflow-hidden flex items-center justify-center">
-            <img id="equipmentPhotoModalImage" src="" alt="Preview foto peralatan" class="max-w-full max-h-full object-contain transition-transform duration-150" style="transform:scale(1)">
-        </div>
-        <div class="flex flex-wrap justify-center items-center gap-2">
-            <button type="button" onclick="changeEquipmentZoom(-0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">− Zoom Out</button>
-            <span id="equipmentZoomLabel" class="text-white text-sm min-w-14 text-center">100%</span>
-            <button type="button" onclick="changeEquipmentZoom(0.2)" class="px-4 py-2 rounded-lg bg-white text-slate-800 font-semibold">+ Zoom In</button>
-            <button type="button" onclick="resetEquipmentZoom()" class="px-4 py-2 rounded-lg bg-slate-700 text-white font-semibold">Reset</button>
-        </div>
-        <p class="text-xs text-slate-300">Gunakan scroll mouse untuk zoom. Tekan ESC untuk menutup.</p>
-    </div>
-</div>
-<script>
-let equipmentZoom = 1;
-function openEquipmentPhoto(src){const m=document.getElementById('equipmentPhotoModal');document.getElementById('equipmentPhotoModalImage').src=src;m.classList.remove('hidden');m.classList.add('flex');resetEquipmentZoom();document.body.classList.add('overflow-hidden');}
-function closeEquipmentPhoto(){const m=document.getElementById('equipmentPhotoModal');m.classList.add('hidden');m.classList.remove('flex');document.body.classList.remove('overflow-hidden');}
-function changeEquipmentZoom(step){equipmentZoom=Math.min(4,Math.max(.4,equipmentZoom+step));applyEquipmentZoom();}
-function resetEquipmentZoom(){equipmentZoom=1;applyEquipmentZoom();}
-function applyEquipmentZoom(){document.getElementById('equipmentPhotoModalImage').style.transform=`scale(${equipmentZoom})`;document.getElementById('equipmentZoomLabel').textContent=Math.round(equipmentZoom*100)+'%';}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEquipmentPhoto();});
-document.getElementById('equipmentPhotoModal')?.addEventListener('wheel',e=>{e.preventDefault();changeEquipmentZoom(e.deltaY < 0 ? 0.1 : -0.1);},{passive:false});
-</script>
+
 @endsection

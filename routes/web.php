@@ -631,3 +631,12 @@ Route::middleware('auth')->group(function () {
         ])->middleware('throttle:5,1')->name('fcm.test');
     });
 });
+// Layar monitor TV (diperbarui otomatis tiap 30 detik)
+\Illuminate\Support\Facades\Route::get('/monitor', function () {
+    return view('monitor.index', [
+        'downtimes' => \App\Models\EquipmentDowntime::with(['equipment', 'assignee'])
+            ->whereNull('ended_at')->orderBy('started_at')->get(),
+        'tickets' => \App\Models\MaintenanceTicket::with(['device', 'technician'])
+            ->whereIn('status', ['open', 'in_progress', 'pending_sparepart'])->oldest()->get(),
+    ]);
+})->middleware(['auth', 'permission:downtime'])->name('monitor');

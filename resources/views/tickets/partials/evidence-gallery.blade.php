@@ -217,7 +217,7 @@
                                             href="{{ $evidence->image_url }}"
                                             target="_blank"
                                         >
-                                            <img
+                                            <img data-popup
                                                 src="{{ $evidence->image_url }}"
                                                 alt="Bukti {{ $stage['title'] }}"
                                                 class="w-full h-full object-cover group-hover:scale-105 transition duration-300"

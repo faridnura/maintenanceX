@@ -2050,6 +2050,9 @@
     </script>
 
 @endauth
+    <script src="{{ asset('js/photo-popup.js') }}?v={{ filemtime(public_path('js/photo-popup.js')) }}"></script>
+    <script src="{{ asset('js/effects.js') }}?v={{ filemtime(public_path('js/effects.js')) }}"></script>
+    <script src="{{ asset('js/ui-plus.js') }}?v={{ filemtime(public_path('js/ui-plus.js')) }}"></script>
 </body>
 
 </html>

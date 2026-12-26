@@ -2048,6 +2048,9 @@
     </script>
 
 <?php endif; ?>
+    <script src="<?php echo e(asset('js/photo-popup.js')); ?>?v=<?php echo e(filemtime(public_path('js/photo-popup.js'))); ?>"></script>
+    <script src="<?php echo e(asset('js/effects.js')); ?>?v=<?php echo e(filemtime(public_path('js/effects.js'))); ?>"></script>
+    <script src="<?php echo e(asset('js/ui-plus.js')); ?>?v=<?php echo e(filemtime(public_path('js/ui-plus.js'))); ?>"></script>
 </body>
 
 </html><?php /**PATH C:\laragon\www\ksp04\resources\views/layouts/app.blade.php ENDPATH**/ ?>
